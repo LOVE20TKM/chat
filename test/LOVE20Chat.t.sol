@@ -3,20 +3,156 @@ pragma solidity =0.8.17;
 
 import {Test} from "forge-std/Test.sol";
 import {LOVE20Chat} from "../src/LOVE20Chat.sol";
+import {ILOVE20ChatErrors} from "../src/interfaces/ILOVE20Chat.sol";
 import {MockLOVE20Token} from "./mocks/MockLOVE20Token.sol";
 
 contract LOVE20ChatTest is Test {
     MockLOVE20Token public token;
     LOVE20Chat public chat;
 
+    address alice = address(0xa11ce);
+    address bob = address(0xb0b);
+    address carol = address(0xc4a01);
+
     function setUp() public {
         token = new MockLOVE20Token(100e18);
         chat = new LOVE20Chat(address(token), 0, 30126);
+        token.mint(alice, 1000e18);
+        token.mint(bob, 1000e18);
     }
 
     function testConstructorStoresTokenAndPhase() public view {
         assertEq(address(chat.token()), address(token));
         assertEq(chat.originBlocks(), 0);
         assertEq(chat.phaseBlocks(), 30126);
+    }
+
+    // Task 3: Config
+    function testSetFee() public {
+        vm.prank(alice);
+        chat.setFee(1e18);
+        assertEq(chat.getFee(alice), 1e18);
+    }
+
+    function testSetFeeFor_unauthorizedReverts() public {
+        vm.prank(bob);
+        vm.expectRevert(ILOVE20ChatErrors.Unauthorized.selector);
+        chat.setFeeFor(alice, 1e18);
+    }
+
+    function testSetFeeFor_asReceiver() public {
+        vm.prank(alice);
+        chat.setFeeFor(alice, 1e18);
+        assertEq(chat.getFee(alice), 1e18);
+    }
+
+    function testSetFeeFor_asDelegate() public {
+        vm.prank(alice);
+        chat.setDelegate(bob);
+        vm.prank(bob);
+        chat.setFeeFor(alice, 2e18);
+        assertEq(chat.getFee(alice), 2e18);
+    }
+
+    function testSetFeeFor_receiverZeroReverts() public {
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.setFeeFor(address(0), 1e18);
+    }
+
+    function testSetPublicKey() public {
+        bytes memory pk65 = new bytes(65);
+        vm.prank(alice);
+        chat.setPublicKey(pk65);
+        assertEq(chat.getPublicKey(alice), pk65);
+    }
+
+    function testSetPublicKey_invalidLengthReverts() public {
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidPublicKey.selector);
+        chat.setPublicKey(hex"01"); // 1 byte
+    }
+
+    function testAddFriends() public {
+        address[] memory addrs = new address[](2);
+        addrs[0] = bob;
+        addrs[1] = carol;
+        vm.prank(alice);
+        chat.addFriends(addrs);
+        assertTrue(chat.isFriend(alice, bob));
+        assertTrue(chat.isFriend(alice, carol));
+        assertEq(chat.getFriendsCount(alice), 2);
+    }
+
+    function testAddFriends_emptyNoOp() public {
+        address[] memory addrs;
+        vm.prank(alice);
+        chat.addFriends(addrs); // no revert
+        assertEq(chat.getFriendsCount(alice), 0);
+    }
+
+    function testAddFriends_duplicateNoOp() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = bob;
+        vm.prank(alice);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.addFriends(addrs); // duplicate, no-op
+        assertEq(chat.getFriendsCount(alice), 1);
+    }
+
+    function testAddFriends_removesFromBlacklistFirst() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = bob;
+        vm.prank(alice);
+        chat.addToBlacklist(addrs);
+        assertTrue(chat.isBlacklisted(alice, bob));
+        vm.prank(alice);
+        chat.addFriends(addrs);
+        assertTrue(chat.isFriend(alice, bob));
+        assertFalse(chat.isBlacklisted(alice, bob));
+    }
+
+    function testRemoveFriends() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = bob;
+        vm.prank(alice);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.removeFriends(addrs);
+        assertFalse(chat.isFriend(alice, bob));
+    }
+
+    function testRemoveFriends_nonexistentNoOp() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = bob;
+        vm.prank(alice);
+        chat.removeFriends(addrs); // bob not in list, no-op
+        assertEq(chat.getFriendsCount(alice), 0);
+    }
+
+    function testAddToBlacklist_removesFromFriendsFirst() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = bob;
+        vm.prank(alice);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.addToBlacklist(addrs);
+        assertTrue(chat.isBlacklisted(alice, bob));
+        assertFalse(chat.isFriend(alice, bob));
+    }
+
+    function testSetDelegate() public {
+        vm.prank(alice);
+        chat.setDelegate(bob);
+        assertEq(chat.getDelegate(alice), bob);
+    }
+
+    function testSetDelegate_zeroClears() public {
+        vm.prank(alice);
+        chat.setDelegate(bob);
+        vm.prank(alice);
+        chat.setDelegate(address(0));
+        assertEq(chat.getDelegate(alice), address(0));
     }
 }
