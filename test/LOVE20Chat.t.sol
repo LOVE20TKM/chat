@@ -381,4 +381,99 @@ contract LOVE20ChatTest is Test {
         assertEq(dels[0].sender, alice);
         assertEq(chat.getMessage(dels[0].messageId).body, "hi");
     }
+
+    // Task 9: Boundary tests
+    function testConstructor_tokenZeroReverts() public {
+        vm.expectRevert(ILOVE20ChatErrors.InvalidToken.selector);
+        new LOVE20Chat(address(0), 0, 30126);
+    }
+
+    function testSend_receiverZeroReverts() public {
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.send(address(0), "hi", false, 0, "");
+    }
+
+    function testSend_blacklistReverts() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addToBlacklist(addrs);
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.SenderBlacklisted.selector);
+        chat.send(bob, "hi", false, 0, "");
+    }
+
+    function testSend_messageTooLargeReverts() public {
+        bytes memory large = new bytes(33000);
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.MessageTooLarge.selector);
+        chat.send(bob, large, false, 0, "");
+    }
+
+    function testGetMessage_zeroReverts() public {
+        vm.expectRevert(ILOVE20ChatErrors.MessageNotFound.selector);
+        chat.getMessage(0);
+    }
+
+    function testGetDeliveryById_zeroReverts() public {
+        vm.expectRevert(ILOVE20ChatErrors.MessageNotFound.selector);
+        chat.getDeliveryById(0);
+    }
+
+    function testSendToMany_receiverZeroReverts() public {
+        address[] memory receivers = new address[](2);
+        receivers[0] = bob;
+        receivers[1] = address(0);
+        bytes[] memory bodies = new bytes[](2);
+        bodies[0] = "a";
+        bodies[1] = "b";
+        bool[] memory encrypted = new bool[](2);
+        uint8[] memory extraFormat = new uint8[](2);
+        bytes[] memory extraData = new bytes[](2);
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.sendToMany(receivers, bodies, encrypted, extraFormat, extraData);
+    }
+
+    function testSendBroadcast_receiverZeroReverts() public {
+        address[] memory receivers = new address[](2);
+        receivers[0] = address(0);
+        receivers[1] = bob;
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.sendBroadcast(receivers, "hi", false, 0, "");
+    }
+
+    function testSendBroadcastByMessageId_receiverZeroReverts() public {
+        vm.prank(alice);
+        chat.send(bob, "m", false, 0, "");
+        address[] memory receivers = new address[](2);
+        receivers[0] = carol;
+        receivers[1] = address(0);
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.sendBroadcastByMessageId(receivers, 1);
+    }
+
+    function testSendBroadcast_receiversDuplicateNoRevert() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        address[] memory receivers = new address[](2);
+        receivers[0] = bob;
+        receivers[1] = bob;
+        vm.prank(alice);
+        chat.sendBroadcast(receivers, "dup", false, 0, "");
+        assertEq(chat.getDeliveryById(1).receiver, bob);
+        assertEq(chat.getDeliveryById(2).receiver, bob);
+    }
+
+    function testMaxSupplyEqualsTotalSupply_feeZero() public {
+        MockLOVE20Token t = new MockLOVE20Token(100e18);
+        LOVE20Chat c = new LOVE20Chat(address(t), 0, 30126);
+        t.mint(alice, 100e18);
+        assertEq(c.getDefaultFee(), 0);
+    }
 }
