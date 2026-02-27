@@ -94,7 +94,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 1：** 编写 send() 失败测试：1v1、无费（好友）、消息已存储
 
-**步骤 2：** 实现：nextMessageId、nextDeliveryId、messages、deliveries、receiverRoundDeliveryIds、receiverRoundSenderDeliveryIds
+**步骤 2：** 实现：nextMessageId、nextDeliveryId（从 1 起始）、messages、deliveries、receiverRoundDeliveryIds、receiverRoundSenderDeliveryIds
 
 **步骤 3：** 实现 send()：校验、检查黑名单、费用（好友=0）、transfer+burn+receiver、创建 Message+Delivery、更新索引、emit
 
@@ -108,7 +108,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 编写测试：非好友发送、费用来自配置；fee=0 使用默认公式；1% burn、99% 给接收方
+**步骤 1：** 编写测试：非好友发送、费用来自配置；配置 fee=0 时使用默认定价公式；实际 fee=0（好友或 defaultFormula 为 0）时跳过转账；1% burn、99% 给接收方
 
 **步骤 2：** 实现 _computeFee()，处理 transferFrom、burn、transfer
 
@@ -163,7 +163,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复（若约定 revert）
+**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 

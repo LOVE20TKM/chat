@@ -61,6 +61,8 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 
 **约束**：`body.length + extraData.length <= 32_768`
 
+Message/Delivery ID 从 1 起始。
+
 ### Delivery
 
 | 字段 | 类型 | 说明 |
@@ -105,7 +107,7 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 1. 校验：receiver ≠ 0；body+extraData ≤ 32KB；若 receiver 有 publicKey，则 length==65
 2. 黑名单：若 sender 在 receiver 的黑名单中则 revert
 3. 费用：好友 → 0；否则从配置或默认公式取 fee
-4. 转账与分配：fee > 0 时 transferFrom(sender, this, fee)、burn(1%)、transfer(receiver, 99%)；fee = 0 时跳过
+4. 转账与分配：实际 fee > 0 时 transferFrom(sender, this, fee)、burn(1%)、transfer(receiver, 99%)；fee = 0（如好友或 defaultFormula 为 0）时跳过。注：配置 fee=0 表示使用默认定价公式，非免费用。
 5. 存储：Message（若新建）、Delivery；按 receiver 更新两处索引
 6. 发出事件
 
@@ -164,7 +166,7 @@ constructor(
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
 - sendBroadcast/sendBroadcastByMessageId 中 receivers[] 为空 → revert
-- receivers[] 含重复地址：建议 revert 或显式约定去重，避免重复扣费
+- receivers[] 含重复地址：不 revert，由发送方承担重复扣费与冗余 Delivery 的结果
 - publicKey：设为空 bytes 表示清除
 
 ---
@@ -181,15 +183,12 @@ constructor(
 ### 9.1 已补充
 
 - getDelegate 已加入 View
-- fee=0 跳过转账已写入发送流程
+- 实际 fee=0 时跳过转账；配置 fee=0 表示使用默认定价
 - For 变体需 Unauthorized 错误
-- receivers 去重待确认（见边界情况）
+- receivers 重复：不 revert，由发送方承担
+- Message/Delivery ID 从 1 起始
 
-### 9.2 待确认
-
-- **Message/Delivery ID 起始**：0 还是 1？建议从 1 起始，0 可作为无效标记。
-
-### 9.3 隐式约定（实现时注意）
+### 9.2 隐式约定（实现时注意）
 
 - 发送前发送方须 `approve(chat, amount)`；fee=0 时无需 approval
 - `block.number < originBlocks` 时 Phase 未启动，发送会因 `roundByBlockNumber` revert
