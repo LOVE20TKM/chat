@@ -107,7 +107,7 @@ Message/Delivery ID 从 1 起始。
 1. 校验：receiver ≠ 0；body+extraData ≤ 32KB（publicKey 长度由 setPublicKey 保证为 0 或 65，发送时无需重复校验）
 2. 黑名单：若 sender 在 receiver 的黑名单中则 revert
 3. 费用：好友 → 0；否则从配置或默认公式取 fee
-4. 转账与分配：实际 fee > 0 时 transferFrom(sender, this, fee)、burn(1%)、transfer(receiver, 99%)；fee = 0（如好友或 defaultFormula 为 0）时跳过。注：配置 fee=0 表示使用默认定价公式，非免费用。
+4. 转账与分配：实际 fee > 0 时 transferFrom(sender, this, fee)、burnAmount = fee / 100、transfer(receiver, fee - burnAmount)，避免尾数滞留；fee = 0 时跳过。注：配置 fee=0 表示使用默认定价公式，非免费用。
 5. 存储：Message（若新建）、Delivery；按 receiver 更新两处索引
 6. 发出事件
 
@@ -179,7 +179,7 @@ constructor(
 - publicKey：设为空 bytes 表示清除
 - addFriends：若待加入地址在黑名单，则先自动移出黑名单再加入好友
 - addToBlacklist：若待加入地址在好友列表，则先自动解除好友再加入黑名单
-- addFriends/removeFriends/addToBlacklist/removeFromBlacklist 传入空数组为 no-op
+- addFriends/removeFriends/addToBlacklist/removeFromBlacklist 传入空数组为 no-op；For 变体 receiver == address(0) → revert
 - getMessage(0)、getDeliveryById(0) 等无效 ID → revert（MessageNotFound 或等效）
 - 构造函数 token_ == address(0) → revert
 
@@ -226,3 +226,4 @@ constructor(
 - [ ] 双索引一致：receiverRoundDeliveryIds 与 receiverRoundSenderDeliveryIds 同步更新
 - [ ] ID 从 1 起始；无效 ID 查询 revert
 - [ ] sendToMany 五数组长度一致；空数组 revert
+- [ ] 费用分配：burnAmount = fee/100，receiverAmount = fee - burnAmount，无尾数滞留

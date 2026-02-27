@@ -17,8 +17,7 @@
 ## 任务 1：接口与常量
 
 **涉及文件：**
-- 新建：`src/interfaces/ILOVE20Chat.sol`
-- 修改：`src/interfaces/ILOVE20Token.sol`（若需 chat 专用错误）
+- 新建：`src/interfaces/ILOVE20Chat.sol`（错误定义在 ILOVE20Chat 内，无需改 ILOVE20Token）
 
 **步骤 1：** 创建 `ILOVE20Chat.sol`，包含：
 - `struct Message { bytes body; bool encrypted; uint8 extraFormat; bytes extraData; }`
@@ -110,9 +109,9 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 编写测试：非好友发送、费用来自配置；配置 fee=0 时使用默认定价公式；实际 fee=0（好友或 defaultFormula 为 0）时跳过转账；1% burn、99% 给接收方
+**步骤 1：** 编写测试：非好友发送、费用来自配置；配置 fee=0 时使用默认定价公式；实际 fee=0（好友或 defaultFormula 为 0）时跳过转账；1% burn、99% 给接收方；fee 非 100 倍数时无尾数滞留（receiver 得 fee - fee/100）
 
-**步骤 2：** 实现 _computeFee()，处理 transferFrom、burn、transfer
+**步骤 2：** 实现 _computeFee()，费用分配 burnAmount=fee/100、receiverAmount=fee-burnAmount，处理 transferFrom、burn、transfer
 
 **步骤 3：** 运行测试 → 通过，提交
 
@@ -165,7 +164,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：构造函数 token==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
+**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 
