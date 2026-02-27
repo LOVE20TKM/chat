@@ -41,7 +41,7 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 
 - `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
 - `addFriends(address[])`、`removeFriends(address[])`
-- `addToBlacklist(address[])`、`removeFromBlacklist(address[])`
+- `addToBlacklist(address[])`、`removeFromBlacklist(address[])` — addToBlacklist 时若地址在好友列表则自动 removeFriends
 - `setDelegate(address delegate)` — delegate 非零为设置代理，address(0) 为清除代理
 
 **代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其 delegate。
@@ -174,8 +174,9 @@ constructor(
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
 - send 中 receiver == address(0) → revert；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert
-- receivers[] 含重复地址：不 revert，由发送方承担。addFriends/addToBlacklist 重复 add 为 no-op；remove 不存在的为 no-op
+- receivers[] 含重复地址：不 revert，由发送方承担。addFriends 重复 add 为 no-op；addToBlacklist 若已在黑名单为 no-op，若在好友列表则自动解除好友；remove 不存在的为 no-op
 - publicKey：设为空 bytes 表示清除
+- addToBlacklist：若待加入地址已在好友列表，则先自动解除好友再加入黑名单
 
 ---
 
@@ -200,7 +201,7 @@ constructor(
 
 | 问题 | 处理 |
 |------|------|
-| **getDefaultFee 除零** | maxSupply 为 0 时除法异常；建议 revert 或约定 token 部署时 maxSupply > 0 |
+| ~~getDefaultFee 除零~~ | maxSupply 不会为 0，无需处理 |
 | **sendToMany 空数组** | receivers.length==0 时应 revert，与 sendBroadcast 一致 |
 | **缺失错误** | `ArraysLengthMismatch`（sendToMany 各数组长度不一致）、`MessageNotFound`（sendBroadcastByMessageId 的 messageId 不存在） |
 | **addFriends 重复** | 已存在的好友再次 add 应 no-op，不重复写入 friendsList |
