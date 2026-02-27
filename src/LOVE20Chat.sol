@@ -219,6 +219,66 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         return blacklistList[receiver].length;
     }
 
+    function getFriends(address receiver, uint256 offset, uint256 limit)
+        external
+        view
+        returns (address[] memory addrs, bool hasMore)
+    {
+        address[] storage list = friendsList[receiver];
+        uint256 total = list.length;
+        if (offset >= total || limit == 0) return (new address[](0), false);
+        uint256 end = offset + limit;
+        if (end > total) end = total;
+        uint256 n = end - offset;
+        addrs = new address[](n);
+        for (uint256 i; i < n; i++) addrs[i] = list[offset + i];
+        hasMore = end < total;
+    }
+
+    function getBlacklist(address receiver, uint256 offset, uint256 limit)
+        external
+        view
+        returns (address[] memory addrs, bool hasMore)
+    {
+        address[] storage list = blacklistList[receiver];
+        uint256 total = list.length;
+        if (offset >= total || limit == 0) return (new address[](0), false);
+        uint256 end = offset + limit;
+        if (end > total) end = total;
+        uint256 n = end - offset;
+        addrs = new address[](n);
+        for (uint256 i; i < n; i++) addrs[i] = list[offset + i];
+        hasMore = end < total;
+    }
+
+    function getReceiverDeliveries(
+        address receiver,
+        uint256 round,
+        address sender,
+        uint256 offset,
+        uint256 limit
+    ) external view returns (Delivery[] memory result, bool hasMore) {
+        uint256 total;
+        if (sender == address(0)) {
+            total = receiverRoundDeliveryIds[receiver][round].length;
+        } else {
+            total = receiverRoundSenderDeliveryIds[receiver][round][sender].length;
+        }
+        if (offset >= total || limit == 0) return (new Delivery[](0), false);
+        uint256 end = offset + limit;
+        if (end > total) end = total;
+        uint256 n = end - offset;
+        result = new Delivery[](n);
+        for (uint256 i; i < n; i++) {
+            uint256 id =
+                sender == address(0)
+                    ? receiverRoundDeliveryIds[receiver][round][offset + i]
+                    : receiverRoundSenderDeliveryIds[receiver][round][sender][offset + i];
+            result[i] = deliveries[id];
+        }
+        hasMore = end < total;
+    }
+
     function send(
         address receiver,
         bytes calldata body,

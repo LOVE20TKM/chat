@@ -344,4 +344,41 @@ contract LOVE20ChatTest is Test {
         vm.expectRevert(ILOVE20ChatErrors.MessageNotFound.selector);
         chat.sendBroadcastByMessageId(receivers, 999);
     }
+
+    // Task 8: View functions
+    function testGetFriends_pagination() public {
+        address[] memory addrs = new address[](3);
+        addrs[0] = alice;
+        addrs[1] = bob;
+        addrs[2] = carol;
+        vm.prank(address(0x1));
+        chat.addFriends(addrs);
+        (address[] memory page, bool hasMore) = chat.getFriends(address(0x1), 0, 2);
+        assertEq(page.length, 2);
+        assertEq(page[0], alice);
+        assertEq(page[1], bob);
+        assertTrue(hasMore);
+        (page, hasMore) = chat.getFriends(address(0x1), 2, 10);
+        assertEq(page.length, 1);
+        assertEq(page[0], carol);
+        assertFalse(hasMore);
+    }
+
+    function testGetReceiverDeliveries() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.send(bob, "hi", false, 0, "");
+        vm.prank(carol);
+        chat.send(bob, "hey", false, 0, "");
+        (ILOVE20Chat.Delivery[] memory dels, bool hasMore) = chat.getReceiverDeliveries(bob, 0, address(0), 0, 10);
+        assertEq(dels.length, 2);
+        assertFalse(hasMore);
+        (dels, hasMore) = chat.getReceiverDeliveries(bob, 0, alice, 0, 10);
+        assertEq(dels.length, 1);
+        assertEq(dels[0].sender, alice);
+        assertEq(chat.getMessage(dels[0].messageId).body, "hi");
+    }
 }
