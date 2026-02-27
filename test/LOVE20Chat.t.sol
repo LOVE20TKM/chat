@@ -3,7 +3,7 @@ pragma solidity =0.8.17;
 
 import {Test} from "forge-std/Test.sol";
 import {LOVE20Chat} from "../src/LOVE20Chat.sol";
-import {ILOVE20ChatErrors} from "../src/interfaces/ILOVE20Chat.sol";
+import {ILOVE20Chat, ILOVE20ChatErrors} from "../src/interfaces/ILOVE20Chat.sol";
 import {MockLOVE20Token} from "./mocks/MockLOVE20Token.sol";
 
 contract LOVE20ChatTest is Test {
@@ -154,5 +154,24 @@ contract LOVE20ChatTest is Test {
         vm.prank(alice);
         chat.setDelegate(address(0));
         assertEq(chat.getDelegate(alice), address(0));
+    }
+
+    // Task 4: send (1v1)
+    function testSend_friendNoFee_messageStored() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs); // bob adds alice as friend; when alice sends to bob, fee=0
+        vm.prank(alice);
+        chat.send(bob, "hi", false, 0, "");
+        ILOVE20Chat.Message memory m = chat.getMessage(1);
+        assertEq(m.body, "hi");
+        assertEq(m.encrypted, false);
+        assertEq(m.extraFormat, 0);
+        assertEq(m.extraData.length, 0);
+        ILOVE20Chat.Delivery memory d = chat.getDeliveryById(1);
+        assertEq(d.messageId, 1);
+        assertEq(d.sender, alice);
+        assertEq(d.receiver, bob);
     }
 }

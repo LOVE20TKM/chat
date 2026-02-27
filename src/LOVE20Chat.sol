@@ -21,6 +21,13 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
     mapping(address => address[]) public blacklistList;
     mapping(address => address) public delegate;
 
+    uint256 private nextMessageId = 1;
+    uint256 private nextDeliveryId = 1;
+    mapping(uint256 => Message) private messages;
+    mapping(uint256 => Delivery) private deliveries;
+    mapping(address => mapping(uint256 => uint256[])) private receiverRoundDeliveryIds;
+    mapping(address => mapping(uint256 => mapping(address => uint256[]))) private receiverRoundSenderDeliveryIds;
+
     constructor(
         address token_,
         uint256 originBlocks_,
@@ -210,5 +217,56 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
 
     function getBlacklistCount(address receiver) external view returns (uint256) {
         return blacklistList[receiver].length;
+    }
+
+    function send(
+        address receiver,
+        bytes calldata body,
+        bool encrypted,
+        uint8 extraFormat,
+        bytes calldata extraData
+    ) external {
+        if (receiver == address(0)) revert InvalidReceiver();
+        if (body.length + extraData.length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
+        if (blacklist[receiver][msg.sender]) revert SenderBlacklisted();
+
+        uint256 feeWei = friends[receiver][msg.sender] ? 0 : (fee[receiver] > 0 ? fee[receiver] : getDefaultFee());
+        if (feeWei > 0) {
+            token.transferFrom(msg.sender, address(this), feeWei);
+            uint256 burnAmount = feeWei / 100;
+            token.burn(burnAmount);
+            token.transfer(receiver, feeWei - burnAmount);
+        }
+
+        uint256 round = currentRound();
+        uint256 messageId = nextMessageId++;
+        messages[messageId] = Message({
+            body: body,
+            encrypted: encrypted,
+            extraFormat: extraFormat,
+            extraData: extraData
+        });
+        emit MessageCreated(messageId, encrypted, extraFormat);
+
+        uint256 deliveryId = nextDeliveryId++;
+        deliveries[deliveryId] = Delivery({
+            messageId: messageId,
+            sender: msg.sender,
+            receiver: receiver,
+            blockNumber: block.number
+        });
+        receiverRoundDeliveryIds[receiver][round].push(deliveryId);
+        receiverRoundSenderDeliveryIds[receiver][round][msg.sender].push(deliveryId);
+        emit DeliveryCreated(deliveryId, messageId, msg.sender, receiver, round, block.number, feeWei);
+    }
+
+    function getMessage(uint256 messageId) external view returns (Message memory) {
+        if (messageId == 0 || messageId >= nextMessageId) revert MessageNotFound();
+        return messages[messageId];
+    }
+
+    function getDeliveryById(uint256 deliveryId) external view returns (Delivery memory) {
+        if (deliveryId == 0 || deliveryId >= nextDeliveryId) revert MessageNotFound();
+        return deliveries[deliveryId];
     }
 }
