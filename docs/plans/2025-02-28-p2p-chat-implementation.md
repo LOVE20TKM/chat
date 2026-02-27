@@ -1,35 +1,35 @@
-# LOVE20 P2P Chat Implementation Plan
+# LOVE20 P2P 聊天实现计划
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **For Claude:** 必须使用 superpowers:executing-plans 按任务逐步执行本计划。
 
-**Goal:** Implement the LOVE20 P2P chat protocol as defined in `docs/plans/2025-02-28-p2p-chat-design.md`.
+**目标：** 按 `docs/plans/2025-02-28-p2p-chat-design.md` 实现 LOVE20 点对点聊天协议。
 
-**Architecture:** LOVE20Chat inherits Phase for round alignment. Message (content) and Delivery (routing) stored separately. Receiver config: fee, publicKey, friends, blacklist. Dual index: receiverRoundDeliveryIds + receiverRoundSenderDeliveryIds.
+**架构：** LOVE20Chat 继承 Phase 以对齐轮次。Message（内容）与 Delivery（路由）分开存储。接收方配置：fee、publicKey、friends、blacklist。双索引：receiverRoundDeliveryIds + receiverRoundSenderDeliveryIds。
 
-**Tech Stack:** Solidity 0.8.17, Foundry, OpenZeppelin (IERC20), ILOVE20Token, IPhase.
+**技术栈：** Solidity 0.8.17、Foundry、OpenZeppelin (IERC20)、ILOVE20Token、IPhase。
 
-**Reference:** Design doc `docs/plans/2025-02-28-p2p-chat-design.md`
+**参考：** 设计文档 `docs/plans/2025-02-28-p2p-chat-design.md`
 
 ---
 
-## Task 1: Interfaces & constants
+## 任务 1：接口与常量
 
-**Files:**
-- Create: `src/interfaces/ILOVE20Chat.sol`
-- Modify: `src/interfaces/ILOVE20Token.sol` (if needed for chat-specific errors)
+**涉及文件：**
+- 新建：`src/interfaces/ILOVE20Chat.sol`
+- 修改：`src/interfaces/ILOVE20Token.sol`（若需 chat 专用错误）
 
-**Step 1:** Create `ILOVE20Chat.sol` with:
+**步骤 1：** 创建 `ILOVE20Chat.sol`，包含：
 - `struct Message { bytes body; bool encrypted; uint8 extraFormat; bytes extraData; }`
 - `struct Delivery { uint256 messageId; address sender; uint256 blockNumber; }`
 - `uint256 constant MAX_MESSAGE_SIZE = 32_768;`
 - `uint256 constant BURN_BPS = 100;` // 1%
 - `uint256 constant RECEIVER_BPS = 9900;` // 99%
-- Errors: `InvalidReceiver`, `MessageTooLarge`, `InvalidPublicKey`, `SenderBlacklisted`, `InvalidMessageForRef`
-- Events (KV style): `MessageCreated`, `DeliveryCreated`, `FeeSet`, `PublicKeySet`, `FriendsAdded`, etc.
+- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`
+- 事件（KV 风格）：`MessageCreated`、`DeliveryCreated`、`FeeSet`、`PublicKeySet`、`FriendsAdded` 等
 
-**Step 2:** Add errors to interface (or separate ILOVE20ChatErrors)
+**步骤 2：** 将错误定义加入接口（或单独的 ILOVE20ChatErrors）
 
-**Step 3:** Commit
+**步骤 3：** 提交
 
 ```bash
 git add src/interfaces/ILOVE20Chat.sol
@@ -38,13 +38,13 @@ git commit -m "feat(chat): add ILOVE20Chat interface and constants"
 
 ---
 
-## Task 2: LOVE20Chat contract skeleton
+## 任务 2：LOVE20Chat 合约骨架
 
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-**Step 1:** Write failing test `testConstructorStoresTokenAndPhase`
+**步骤 1：** 编写失败测试 `testConstructorStoresTokenAndPhase`
 
 ```solidity
 function testConstructorStoresTokenAndPhase() public {
@@ -55,13 +55,13 @@ function testConstructorStoresTokenAndPhase() public {
 }
 ```
 
-**Step 2:** Run `forge test -v` → FAIL (no token(), wrong constructor)
+**步骤 2：** 执行 `forge test -v` → 预期失败（无 token()，构造函数不匹配）
 
-**Step 3:** Implement LOVE20Chat extending Phase: constructor(token_, originBlocks_, phaseBlocks_), Phase(originBlocks_, phaseBlocks_), store token, add token() view.
+**步骤 3：** 实现 LOVE20Chat 继承 Phase：constructor(token_, originBlocks_, phaseBlocks_)、Phase(originBlocks_, phaseBlocks_)、存储 token、添加 token() view
 
-**Step 4:** Run `forge test -v` → PASS
+**步骤 4：** 执行 `forge test -v` → 预期通过
 
-**Step 5:** Commit
+**步骤 5：** 提交
 
 ```bash
 git add src/LOVE20Chat.sol test/LOVE20Chat.t.sol
@@ -70,113 +70,112 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 ---
 
-## Task 3: Receiver config storage & setters
+## 任务 3：接收方配置存储与 setter
 
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-**Step 1:** Write failing tests for setFee, setPublicKey, addFriends, removeFriends, addToBlacklist, removeFromBlacklist
+**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist 编写失败测试
 
-**Step 2:** Implement storage: `mapping(address => uint256) fee`, `mapping(address => bytes) publicKey`, `mapping(address => mapping(address => bool)) friends`, `mapping(address => mapping(address => bool)) blacklist`
+**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`
 
-**Step 3:** Implement setters with validation (publicKey 0 or 65), emit events
+**步骤 3：** 实现 setter 及校验（publicKey 为 0 或 65 字节）、emit 事件
 
-**Step 4:** Run tests → PASS, commit
-
----
-
-## Task 4: Message & Delivery storage + send (1v1)
-
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
-
-**Step 1:** Write failing test for send() - 1v1, no fee (friend), message stored
-
-**Step 2:** Implement: nextMessageId, nextDeliveryId, messages, deliveries, receiverRoundDeliveryIds, receiverRoundSenderDeliveryIds
-
-**Step 3:** Implement send() - validate, check blacklist, fee (friend=0), transfer+burn+receiver, create Message+Delivery, update indexes, emit
-
-**Step 4:** Run tests → PASS, commit
+**步骤 4：** 运行测试 → 通过，提交
 
 ---
 
-## Task 5: Fee logic (default formula, burn 1%, 99% receiver)
+## 任务 4：Message & Delivery 存储 + send (1v1)
 
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-**Step 1:** Write test: non-friend sends, fee from config; fee=0 uses default formula; burn 1%, 99% to receiver
+**步骤 1：** 编写 send() 失败测试：1v1、无费（好友）、消息已存储
 
-**Step 2:** Implement _computeFee(), handle transferFrom, burn, transfer
+**步骤 2：** 实现：nextMessageId、nextDeliveryId、messages、deliveries、receiverRoundDeliveryIds、receiverRoundSenderDeliveryIds
 
-**Step 3:** Run tests → PASS, commit
+**步骤 3：** 实现 send()：校验、检查黑名单、费用（好友=0）、transfer+burn+receiver、创建 Message+Delivery、更新索引、emit
 
----
-
-## Task 6: sendToMany, sendBroadcast
-
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
-
-**Step 1:** Write tests for sendToMany (different bodies) and sendBroadcast (same body, N receivers)
-
-**Step 2:** Implement both methods
-
-**Step 3:** Run tests → PASS, commit
+**步骤 4：** 运行测试 → 通过，提交
 
 ---
 
-## Task 7: sendByRef
+## 任务 5：费用逻辑（默认公式、1% burn、99% 归接收方）
 
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-**Step 1:** Write test: sendByRef reuses messageId, no new content, only new deliveries; revert if encrypted
+**步骤 1：** 编写测试：非好友发送、费用来自配置；fee=0 使用默认公式；1% burn、99% 给接收方
 
-**Step 2:** Implement sendByRef
+**步骤 2：** 实现 _computeFee()，处理 transferFrom、burn、transfer
 
-**Step 3:** Run tests → PASS, commit
-
----
-
-## Task 8: View functions (getMessage, getDeliveryById, getReceiverDeliveries)
-
-**Files:**
-- Modify: `src/LOVE20Chat.sol`
-- Test: `test/LOVE20Chat.t.sol`
-
-**Step 1:** Write tests for getMessage, getDeliveryById, getReceiverDeliveries (pagination, sender filter)
-
-**Step 2:** Implement all view functions
-
-**Step 3:** Run tests → PASS, commit
+**步骤 3：** 运行测试 → 通过，提交
 
 ---
 
-## Task 9: Edge cases & integration tests
+## 任务 6：sendToMany、sendBroadcast
 
-**Files:**
-- Modify: `test/LOVE20Chat.t.sol`
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-**Step 1:** Add tests: blacklist revert, body+extraData > 32KB revert, publicKey length validation, maxSupply==totalSupply fee=0
+**步骤 1：** 为 sendToMany（不同 body）和 sendBroadcast（同一 body、N 个接收方）编写测试
 
-**Step 2:** Run full suite → PASS, commit
+**步骤 2：** 实现上述方法
+
+**步骤 3：** 运行测试 → 通过，提交
 
 ---
 
-## Execution Options
+## 任务 7：sendByRef
 
-**Plan complete and saved to `docs/plans/2025-02-28-p2p-chat-implementation.md`.**
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
 
-Two execution options:
+**步骤 1：** 编写测试：sendByRef 复用 messageId，不新增内容，仅新增 delivery；encrypted 时 revert
 
-1. **Subagent-Driven (this session)** — Dispatch fresh subagent per task, review between tasks, fast iteration
+**步骤 2：** 实现 sendByRef
 
-2. **Parallel Session (separate)** — Open new session with executing-plans, batch execution with checkpoints
+**步骤 3：** 运行测试 → 通过，提交
 
-**Which approach?**
+---
+
+## 任务 8：View 函数（getMessage、getDeliveryById、getReceiverDeliveries）
+
+**涉及文件：**
+- 修改：`src/LOVE20Chat.sol`
+- 测试：`test/LOVE20Chat.t.sol`
+
+**步骤 1：** 为 getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+
+**步骤 2：** 实现所有 view 函数
+
+**步骤 3：** 运行测试 → 通过，提交
+
+---
+
+## 任务 9：边界与集成测试
+
+**涉及文件：**
+- 修改：`test/LOVE20Chat.t.sol`
+
+**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0
+
+**步骤 2：** 运行完整测试套件 → 通过，提交
+
+---
+
+## 执行方式
+
+**计划已保存至 `docs/plans/2025-02-28-p2p-chat-implementation.md`。**
+
+两种执行方式：
+
+1. **本会话（子代理驱动）** — 为每个任务派发子代理，任务间做代码审查，快速迭代
+2. **独立会话（并行）** — 新建会话并使用 executing-plans，按计划分批执行
+
+**选哪种？**
