@@ -104,7 +104,7 @@ Message/Delivery ID 从 1 起始。
 
 ## 5. 发送流程
 
-1. 校验：receiver ≠ 0；body+extraData ≤ 32KB；若 receiver 有 publicKey，则 length==65
+1. 校验：receiver ≠ 0；body+extraData ≤ 32KB（publicKey 长度由 setPublicKey 保证为 0 或 65，发送时无需重复校验）
 2. 黑名单：若 sender 在 receiver 的黑名单中则 revert
 3. 费用：好友 → 0；否则从配置或默认公式取 fee
 4. 转账与分配：实际 fee > 0 时 transferFrom(sender, this, fee)、burn(1%)、transfer(receiver, 99%)；fee = 0（如好友或 defaultFormula 为 0）时跳过。注：配置 fee=0 表示使用默认定价公式，非免费用。
@@ -149,7 +149,7 @@ constructor(
 ### View
 
 - `getDefaultFee()` → uint256（当前默认定价：(maxSupply - totalSupply) * 1e18 / maxSupply）
-- `getFee(address receiver)` → uint256（该接收方有效 fee，考虑好友/配置/默认，便于发送方 approve）
+- `getFee(address receiver)` → uint256（该接收方对非好友的 fee，即配置或默认定价，便于发送方 approve；不区分具体 sender）
 - `getPublicKey(address receiver)` → bytes
 - `getDelegate(address receiver)` → address
 - `isFriend(address receiver, address addr)` → bool
@@ -179,6 +179,9 @@ constructor(
 - publicKey：设为空 bytes 表示清除
 - addFriends：若待加入地址在黑名单，则先自动移出黑名单再加入好友
 - addToBlacklist：若待加入地址在好友列表，则先自动解除好友再加入黑名单
+- addFriends/removeFriends/addToBlacklist/removeFromBlacklist 传入空数组为 no-op
+- getMessage(0)、getDeliveryById(0) 等无效 ID → revert（MessageNotFound 或等效）
+- 构造函数 token_ == address(0) → revert
 
 ---
 
@@ -214,3 +217,12 @@ constructor(
 
 - 发送前发送方须 `approve(chat, amount)`；fee=0 时无需 approval
 - `block.number < originBlocks` 时 Phase 未启动，发送会因 `roundByBlockNumber` revert
+- 外部调用顺序遵循 checks-effects-interactions，token 为标准 ERC20 无回调，重入风险低
+
+### 9.4 自检清单（供 Review 参考）
+
+- [ ] 费用逻辑：好友=0，配置>0 用配置，配置=0 用默认公式；1% burn / 99% receiver
+- [ ] 好友与黑名单互斥：addFriends 先移出黑名单，addToBlacklist 先解除好友
+- [ ] 双索引一致：receiverRoundDeliveryIds 与 receiverRoundSenderDeliveryIds 同步更新
+- [ ] ID 从 1 起始；无效 ID 查询 revert
+- [ ] sendToMany 五数组长度一致；空数组 revert

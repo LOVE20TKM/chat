@@ -10,6 +10,8 @@
 
 **参考：** 设计文档 `docs/plans/2025-02-28-p2p-chat-design.md`
 
+**测试依赖：** 需 Mock ILOVE20Token（maxSupply、totalSupply、transferFrom、transfer、burn、approve）用于测试。
+
 ---
 
 ## 任务 1：接口与常量
@@ -44,7 +46,7 @@ git commit -m "feat(chat): add ILOVE20Chat interface and constants"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 编写失败测试 `testConstructorStoresTokenAndPhase`
+**步骤 1：** 编写失败测试 `testConstructorStoresTokenAndPhase`（需先部署 Mock ILOVE20Token）
 
 ```solidity
 function testConstructorStoresTokenAndPhase() public {
@@ -163,7 +165,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除
+**步骤 1：** 增加测试：构造函数 token==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 
