@@ -174,7 +174,7 @@ constructor(
 
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
-- send 中 receiver == address(0) → revert；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert
+- 任意 receiver 为 address(0) → revert；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert
 - receivers[] 含重复地址：不 revert，由发送方承担。addFriends 重复 add 为 no-op，若在黑名单则先移出黑名单；addToBlacklist 若已在黑名单为 no-op，若在好友列表则先解除好友；remove 不存在的为 no-op
 - publicKey：设为空 bytes 表示清除
 - addFriends：若待加入地址在黑名单，则先自动移出黑名单再加入好友
@@ -227,3 +227,4 @@ constructor(
 - [ ] ID 从 1 起始；无效 ID 查询 revert
 - [ ] sendToMany 五数组长度一致；空数组 revert
 - [ ] 费用分配：burnAmount = fee/100，receiverAmount = fee - burnAmount，无尾数滞留
+- [ ] 任意 receiver 为 address(0) 时 revert

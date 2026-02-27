@@ -97,7 +97,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 2：** 实现：nextMessageId、nextDeliveryId（从 1 起始）、messages、deliveries、receiverRoundDeliveryIds、receiverRoundSenderDeliveryIds
 
-**步骤 3：** 实现 send()：校验、检查黑名单、费用（好友=0）、transfer+burn+receiver、创建 Message+Delivery、更新索引、emit
+**步骤 3：** 实现 send()：校验（receiver≠0）、检查黑名单、费用（好友=0）、transfer+burn+receiver、创建 Message+Delivery、更新索引、emit
 
 **步骤 4：** 运行测试 → 通过，提交
 
@@ -125,7 +125,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 1：** 为 sendToMany（不同 body，encrypted/extraFormat/extraData 为数组，空数组 revert，长度不一致 revert）和 sendBroadcast（同一 body、N 个接收方）编写测试
 
-**步骤 2：** 实现上述方法
+**步骤 2：** 实现上述方法（sendToMany/sendBroadcast/sendBroadcastByMessageId 中任一 receiver==0 则 revert）
 
 **步骤 3：** 运行测试 → 通过，提交
 
@@ -164,7 +164,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
+**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、send/sendToMany/sendBroadcast 中 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 
