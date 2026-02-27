@@ -29,7 +29,7 @@ LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。L
 | publicKey | bytes | 空 | secp256k1 非压缩，65 字节。空 = 不要求加密 |
 | friends | address[] | [] | 批量增删，无上限 |
 | blacklist | address[] | [] | 批量增删，无上限 |
-| configDelegate | address | — | 单一代理地址，可代为设置上述配置。address(0) 表示无代理 |
+| delegate | address | — | 单一代理地址，可代为设置上述配置。address(0) 表示无代理 |
 
 ### 默认费用公式（fee=0）
 
@@ -42,9 +42,9 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 - `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
 - `addFriends(address[])`、`removeFriends(address[])`
 - `addToBlacklist(address[])`、`removeFromBlacklist(address[])`
-- `setConfigDelegate(address delegate)` — delegate 非零为设置代理，address(0) 为清除代理
+- `setDelegate(address delegate)` — delegate 非零为设置代理，address(0) 为清除代理
 
-**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其 configDelegate。
+**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其 delegate。
 
 ---
 
@@ -135,7 +135,7 @@ constructor(
 - `removeFriends(address[] calldata)` / `removeFriendsFor(address receiver, address[] calldata)`
 - `addToBlacklist(address[] calldata)` / `addToBlacklistFor(address receiver, address[] calldata)`
 - `removeFromBlacklist(address[] calldata)` / `removeFromBlacklistFor(address receiver, address[] calldata)`
-- `setConfigDelegate(address delegate)` — 非零为设置代理，address(0) 为清除（仅作用于 msg.sender）
+- `setDelegate(address delegate)` — 非零为设置代理，address(0) 为清除（仅作用于 msg.sender）
 
 ### 发送
 

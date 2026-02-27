@@ -76,11 +76,11 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setConfigDelegate(delegate，address(0) 清除)、及 For 变体（addFriendsFor 等）编写失败测试
+**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setDelegate(delegate，address(0) 清除)、及 For 变体（addFriendsFor 等）编写失败测试
 
-**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address) configDelegate` — 单一代理，address(0) 表示无
+**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
 
-**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 configDelegate）、setConfigDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、emit 事件
+**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、emit 事件
 
 **步骤 4：** 运行测试 → 通过，提交
 
