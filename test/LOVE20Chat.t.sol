@@ -15,10 +15,10 @@ contract LOVE20ChatTest is Test {
     address carol = address(0xc4a01);
 
     function setUp() public {
-        token = new MockLOVE20Token(100e18);
+        token = new MockLOVE20Token(1000e18);
         chat = new LOVE20Chat(address(token), 0, 30126);
-        token.mint(alice, 1000e18);
-        token.mint(bob, 1000e18);
+        token.mint(alice, 500e18);
+        token.mint(bob, 500e18);
     }
 
     function testConstructorStoresTokenAndPhase() public view {
@@ -173,5 +173,61 @@ contract LOVE20ChatTest is Test {
         assertEq(d.messageId, 1);
         assertEq(d.sender, alice);
         assertEq(d.receiver, bob);
+    }
+
+    // Task 5: Fee logic
+    function testSend_nonFriend_paysConfigFee() public {
+        vm.prank(bob);
+        chat.setFee(10e18);
+        vm.prank(alice);
+        token.approve(address(chat), 10e18);
+        uint256 aliceBefore = token.balanceOf(alice);
+        uint256 bobBefore = token.balanceOf(bob);
+        vm.prank(alice);
+        chat.send(bob, "hi", false, 0, "");
+        uint256 burnAmount = 10e18 / 100;
+        uint256 receiverAmount = 10e18 - burnAmount;
+        assertEq(token.balanceOf(alice), aliceBefore - 10e18);
+        assertEq(token.balanceOf(bob), bobBefore + receiverAmount);
+        assertEq(token.totalSupply(), 1000e18 - burnAmount);
+    }
+
+    function testSend_configFeeZero_usesDefaultFormula() public {
+        MockLOVE20Token t = new MockLOVE20Token(100e18);
+        LOVE20Chat c = new LOVE20Chat(address(t), 0, 30126);
+        t.mint(alice, 50e18);
+        uint256 defaultFee = (100e18 - 50e18) * 1e18 / 100e18; // 0.5e18
+        assertEq(c.getDefaultFee(), defaultFee);
+        vm.prank(alice);
+        t.approve(address(c), defaultFee);
+        vm.prank(alice);
+        c.send(bob, "hi", false, 0, "");
+        uint256 burnAmount = defaultFee / 100;
+        uint256 expectedReceiver = defaultFee - burnAmount;
+        assertEq(t.balanceOf(bob), expectedReceiver);
+    }
+
+    function testSend_feeZero_skipsTransfer() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        uint256 aliceBefore = token.balanceOf(alice);
+        vm.prank(alice);
+        chat.send(bob, "hi", false, 0, "");
+        assertEq(token.balanceOf(alice), aliceBefore);
+    }
+
+    function testSend_feeNotMultipleOf100_noRemainder() public {
+        vm.prank(bob);
+        chat.setFee(123);
+        vm.prank(alice);
+        token.approve(address(chat), 123);
+        uint256 bobBefore = token.balanceOf(bob);
+        vm.prank(alice);
+        chat.send(bob, "x", false, 0, "");
+        uint256 burnAmount = uint256(123) / 100;
+        uint256 expectedReceiver = 123 - burnAmount;
+        assertEq(token.balanceOf(bob), bobBefore + expectedReceiver);
     }
 }
