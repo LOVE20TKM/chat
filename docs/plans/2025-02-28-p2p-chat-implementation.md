@@ -80,7 +80,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => address[]) friendsList`（与 friends 映射同步，用于 getFriendsCount/getFriends 分页）、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address[]) blacklistList`（用于 getBlacklistCount/getBlacklist 分页）、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
 
-**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、addFriends 重复 no-op、addToBlacklist 若在好友则先 removeFriends、remove 不存在 no-op、emit 事件
+**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、addFriends 重复 no-op 且若在黑名单则先 removeFromBlacklist、addToBlacklist 若在好友则先 removeFriends、remove 不存在 no-op、emit 事件
 
 **步骤 4：** 运行测试 → 通过，提交
 
@@ -150,7 +150,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 getDefaultFee、getFee、getDelegate、isFriend、isBlacklisted、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+**步骤 1：** 为 getDefaultFee、getFee、getPublicKey、getDelegate、isFriend、isBlacklisted、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
 
 **步骤 2：** 实现所有 view 函数
 
@@ -163,7 +163,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert
+**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 
