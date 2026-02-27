@@ -164,7 +164,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、send/sendToMany/sendBroadcast 中 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
+**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、send/sendToMany/sendBroadcast/sendBroadcastByMessageId 中 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 
