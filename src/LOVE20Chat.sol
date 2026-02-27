@@ -350,4 +350,25 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
             emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
         }
     }
+
+    function sendBroadcastByMessageId(address[] calldata receivers, uint256 messageId) external {
+        if (messageId == 0 || messageId >= nextMessageId) revert MessageNotFound();
+        Message storage m = messages[messageId];
+        if (m.encrypted) revert InvalidMessageForRef();
+
+        uint256 n = receivers.length;
+        if (n == 0) revert InvalidReceiver();
+
+        address sender = msg.sender;
+        uint256 round = currentRound();
+        for (uint256 i; i < n; i++) {
+            address recv = receivers[i];
+            if (recv == address(0)) revert InvalidReceiver();
+            if (blacklist[recv][sender]) revert SenderBlacklisted();
+            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
+            _processFee(sender, recv, feeWei);
+            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
+            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+        }
+    }
 }

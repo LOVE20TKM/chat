@@ -303,4 +303,45 @@ contract LOVE20ChatTest is Test {
         assertEq(chat.getDeliveryById(1).messageId, 1);
         assertEq(chat.getDeliveryById(2).messageId, 1);
     }
+
+    // Task 7: sendBroadcastByMessageId
+    function testSendBroadcastByMessageId() public {
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        vm.prank(carol);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.send(bob, "original", false, 0, "");
+        uint256 messageId = 1;
+        address[] memory receivers = new address[](2);
+        receivers[0] = bob;
+        receivers[1] = carol;
+        vm.prank(alice);
+        chat.sendBroadcastByMessageId(receivers, messageId);
+        assertEq(chat.getMessage(1).body, "original");
+        assertEq(chat.getDeliveryById(2).receiver, bob);
+        assertEq(chat.getDeliveryById(3).receiver, carol);
+        assertEq(chat.getDeliveryById(2).messageId, 1);
+        assertEq(chat.getDeliveryById(3).messageId, 1);
+    }
+
+    function testSendBroadcastByMessageId_encryptedReverts() public {
+        vm.prank(alice);
+        chat.send(bob, "secret", true, 0, "");
+        address[] memory receivers = new address[](1);
+        receivers[0] = carol;
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidMessageForRef.selector);
+        chat.sendBroadcastByMessageId(receivers, 1);
+    }
+
+    function testSendBroadcastByMessageId_messageNotFoundReverts() public {
+        address[] memory receivers = new address[](1);
+        receivers[0] = bob;
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.MessageNotFound.selector);
+        chat.sendBroadcastByMessageId(receivers, 999);
+    }
 }
