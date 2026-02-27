@@ -148,7 +148,10 @@ constructor(
 
 ### View
 
+- `getDefaultFee()` → uint256（当前默认定价：(maxSupply - totalSupply) * 1e18 / maxSupply）
 - `getDelegate(address receiver)` → address
+- `getFriends(address receiver)` → address[]
+- `getBlacklist(address receiver)` → address[]
 - `getMessage(uint256 messageId)` → Message
 - `getDeliveryById(uint256 deliveryId)` → Delivery
 - `getReceiverDeliveries(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)

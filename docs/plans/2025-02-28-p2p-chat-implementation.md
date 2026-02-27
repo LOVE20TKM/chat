@@ -78,7 +78,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setDelegate(delegate，address(0) 清除)、及 For 变体（addFriendsFor 等）编写失败测试
 
-**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
+**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => address[]) friendsList`（与 friends 映射同步，用于 getFriends 枚举）、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address[]) blacklistList`（用于 getBlacklist 枚举）、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
 
 **步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、emit 事件
 
@@ -150,7 +150,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 getDelegate、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+**步骤 1：** 为 getDefaultFee、getDelegate、getFriends、getBlacklist、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
 
 **步骤 2：** 实现所有 view 函数
 
