@@ -29,7 +29,7 @@ LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。L
 | publicKey | bytes | 空 | secp256k1 非压缩，65 字节。空 = 不要求加密 |
 | friends | address[] | [] | 批量增删，无上限 |
 | blacklist | address[] | [] | 批量增删，无上限 |
-| configDelegates | mapping(receiver => delegate => bool) | — | 代理地址集合，代理可代为设置上述配置 |
+| configDelegate | address | — | 单一代理地址，可代为设置上述配置。address(0) 表示无代理 |
 
 ### 默认费用公式（fee=0）
 
@@ -42,9 +42,9 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 - `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
 - `addFriends(address[])`、`removeFriends(address[])`
 - `addToBlacklist(address[])`、`removeFromBlacklist(address[])`
-- `setConfigDelegate(address delegate, bool enabled)` — 设置/取消代理地址，代理可代为配置 friends、blacklist、fee、publicKey
+- `setConfigDelegate(address delegate)` — delegate 非零为设置代理，address(0) 为清除代理
 
-**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其代理。
+**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其 configDelegate。
 
 ---
 
@@ -94,7 +94,7 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 
 1vN 相同内容。一条新 Message，N 个 Delivery（每个 receiver 一个，共享 messageId/sender/blockNumber）。每个 receiver 都被索引。
 
-### 4.4 sendByRef(messageId, receivers[])
+### 4.4 sendBroadcastByMessageId(receivers[], messageId)
 
 复用已有明文 Message（encrypted 须为 false）。仅创建 Delivery，不新增内容存储。
 
@@ -135,14 +135,14 @@ constructor(
 - `removeFriends(address[] calldata)` / `removeFriendsFor(address receiver, address[] calldata)`
 - `addToBlacklist(address[] calldata)` / `addToBlacklistFor(address receiver, address[] calldata)`
 - `removeFromBlacklist(address[] calldata)` / `removeFromBlacklistFor(address receiver, address[] calldata)`
-- `setConfigDelegate(address delegate, bool enabled)` — 设置/取消代理（仅作用于 msg.sender）
+- `setConfigDelegate(address delegate)` — 非零为设置代理，address(0) 为清除（仅作用于 msg.sender）
 
 ### 发送
 
 - `send(address receiver, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
 - `sendToMany(address[] calldata receivers, bytes[] calldata bodies, bool[] calldata encrypted, uint8[] calldata extraFormat, bytes[] calldata extraData)`
 - `sendBroadcast(address[] calldata receivers, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
-- `sendByRef(uint256 messageId, address[] calldata receivers)`
+- `sendBroadcastByMessageId(address[] calldata receivers, uint256 messageId)`
 
 ### View
 
@@ -161,8 +161,8 @@ constructor(
 ## 7. 边界情况
 
 - maxSupply == totalSupply → 默认 fee = 0
-- sendByRef：messageId 必须存在，message.encrypted 必须为 false
-- sendBroadcast/sendByRef 中 receivers[] 为空 → revert
+- sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
+- sendBroadcast/sendBroadcastByMessageId 中 receivers[] 为空 → revert
 - publicKey：设为空 bytes 表示清除
 
 ---
