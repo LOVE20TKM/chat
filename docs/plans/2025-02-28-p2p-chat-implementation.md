@@ -76,11 +76,11 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist 编写失败测试
+**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setConfigDelegate、及 For 变体（addFriendsFor 等）编写失败测试
 
-**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`
+**步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => mapping(address => bool)) configDelegates`
 
-**步骤 3：** 实现 setter 及校验（publicKey 为 0 或 65 字节）、emit 事件
+**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其代理）、setConfigDelegate、校验（publicKey 为 0 或 65 字节）、emit 事件
 
 **步骤 4：** 运行测试 → 通过，提交
 
@@ -122,7 +122,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 sendToMany（不同 body）和 sendBroadcast（同一 body、N 个接收方）编写测试
+**步骤 1：** 为 sendToMany（不同 body，encrypted/extraFormat/extraData 为数组）和 sendBroadcast（同一 body、N 个接收方）编写测试
 
 **步骤 2：** 实现上述方法
 

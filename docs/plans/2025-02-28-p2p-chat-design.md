@@ -29,6 +29,7 @@ LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。L
 | publicKey | bytes | 空 | secp256k1 非压缩，65 字节。空 = 不要求加密 |
 | friends | address[] | [] | 批量增删，无上限 |
 | blacklist | address[] | [] | 批量增删，无上限 |
+| configDelegates | mapping(receiver => delegate => bool) | — | 代理地址集合，代理可代为设置上述配置 |
 
 ### 默认费用公式（fee=0）
 
@@ -41,6 +42,9 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 - `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
 - `addFriends(address[])`、`removeFriends(address[])`
 - `addToBlacklist(address[])`、`removeFromBlacklist(address[])`
+- `setConfigDelegate(address delegate, bool enabled)` — 设置/取消代理地址，代理可代为配置 friends、blacklist、fee、publicKey
+
+**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其代理。
 
 ---
 
@@ -82,9 +86,9 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 
 1v1，新建 Message + Delivery。
 
-### 4.2 sendToMany(receivers[], bodies[], encrypted, extraFormat, extraData)
+### 4.2 sendToMany(receivers[], bodies[], encrypted[], extraFormat[], extraData[])
 
-1vN 不同内容。`receivers.length == bodies.length`。N 条新 Message，N 个 Delivery。
+1vN 不同内容。`receivers.length == bodies.length == encrypted.length == extraFormat.length == extraData.length`。每条消息可有独立的 encrypted、extraFormat、extraData。N 条新 Message，N 个 Delivery。
 
 ### 4.3 sendBroadcast(receivers[], body, encrypted, extraFormat, extraData)
 
@@ -125,17 +129,18 @@ constructor(
 
 ### 配置
 
-- `setFee(uint256 feeWei)`
-- `setPublicKey(bytes calldata pubKey)`
-- `addFriends(address[] calldata)`
-- `removeFriends(address[] calldata)`
-- `addToBlacklist(address[] calldata)`
-- `removeFromBlacklist(address[] calldata)`
+- `setFee(uint256 feeWei)` / `setFeeFor(address receiver, uint256 feeWei)`
+- `setPublicKey(bytes calldata pubKey)` / `setPublicKeyFor(address receiver, bytes calldata pubKey)`
+- `addFriends(address[] calldata)` / `addFriendsFor(address receiver, address[] calldata)`
+- `removeFriends(address[] calldata)` / `removeFriendsFor(address receiver, address[] calldata)`
+- `addToBlacklist(address[] calldata)` / `addToBlacklistFor(address receiver, address[] calldata)`
+- `removeFromBlacklist(address[] calldata)` / `removeFromBlacklistFor(address receiver, address[] calldata)`
+- `setConfigDelegate(address delegate, bool enabled)` — 设置/取消代理（仅作用于 msg.sender）
 
 ### 发送
 
 - `send(address receiver, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
-- `sendToMany(address[] calldata receivers, bytes[] calldata bodies, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
+- `sendToMany(address[] calldata receivers, bytes[] calldata bodies, bool[] calldata encrypted, uint8[] calldata extraFormat, bytes[] calldata extraData)`
 - `sendBroadcast(address[] calldata receivers, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
 - `sendByRef(uint256 messageId, address[] calldata receivers)`
 
