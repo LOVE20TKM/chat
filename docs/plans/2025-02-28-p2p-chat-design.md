@@ -150,8 +150,10 @@ constructor(
 
 - `getDefaultFee()` → uint256（当前默认定价：(maxSupply - totalSupply) * 1e18 / maxSupply）
 - `getDelegate(address receiver)` → address
-- `getFriends(address receiver)` → address[]
-- `getBlacklist(address receiver)` → address[]
+- `getFriendsCount(address receiver)` → uint256
+- `getFriends(address receiver, uint256 offset, uint256 limit)` → (address[] memory, bool hasMore)
+- `getBlacklistCount(address receiver)` → uint256
+- `getBlacklist(address receiver, uint256 offset, uint256 limit)` → (address[] memory, bool hasMore)
 - `getMessage(uint256 messageId)` → Message
 - `getDeliveryById(uint256 deliveryId)` → Delivery
 - `getReceiverDeliveries(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)
