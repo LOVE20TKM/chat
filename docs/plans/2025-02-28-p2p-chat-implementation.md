@@ -24,7 +24,7 @@
 - `uint256 constant MAX_MESSAGE_SIZE = 32_768;`
 - `uint256 constant BURN_BPS = 100;` // 1%
 - `uint256 constant RECEIVER_BPS = 9900;` // 99%
-- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`、`Unauthorized`（For 变体鉴权失败）
+- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`、`MessageNotFound`、`ArraysLengthMismatch`、`Unauthorized`（For 变体鉴权失败）
 - 事件（KV 风格）：`MessageCreated`、`DeliveryCreated`、`FeeSet`、`PublicKeySet`、`FriendsAdded` 等
 
 **步骤 2：** 将错误定义加入接口（或单独的 ILOVE20ChatErrors）
@@ -80,7 +80,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 
 **步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => address[]) friendsList`（与 friends 映射同步，用于 getFriendsCount/getFriends 分页）、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address[]) blacklistList`（用于 getBlacklistCount/getBlacklist 分页）、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
 
-**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、emit 事件
+**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、add 重复 no-op、remove 不存在 no-op、emit 事件
 
 **步骤 4：** 运行测试 → 通过，提交
 
@@ -122,7 +122,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 sendToMany（不同 body，encrypted/extraFormat/extraData 为数组）和 sendBroadcast（同一 body、N 个接收方）编写测试
+**步骤 1：** 为 sendToMany（不同 body，encrypted/extraFormat/extraData 为数组，空数组 revert，长度不一致 revert）和 sendBroadcast（同一 body、N 个接收方）编写测试
 
 **步骤 2：** 实现上述方法
 
@@ -150,7 +150,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 getDefaultFee、getDelegate、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+**步骤 1：** 为 getDefaultFee、getFee、getDelegate、isFriend、isBlacklisted、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
 
 **步骤 2：** 实现所有 view 函数
 

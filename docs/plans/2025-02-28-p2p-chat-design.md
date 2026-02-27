@@ -149,7 +149,10 @@ constructor(
 ### View
 
 - `getDefaultFee()` → uint256（当前默认定价：(maxSupply - totalSupply) * 1e18 / maxSupply）
+- `getFee(address receiver)` → uint256（该接收方有效 fee，考虑好友/配置/默认，便于发送方 approve）
 - `getDelegate(address receiver)` → address
+- `isFriend(address receiver, address addr)` → bool
+- `isBlacklisted(address receiver, address addr)` → bool
 - `getFriendsCount(address receiver)` → uint256
 - `getFriends(address receiver, uint256 offset, uint256 limit)` → (address[] memory, bool hasMore)
 - `getBlacklistCount(address receiver)` → uint256
@@ -170,8 +173,8 @@ constructor(
 
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
-- sendBroadcast/sendBroadcastByMessageId 中 receivers[] 为空 → revert
-- receivers[] 含重复地址：不 revert，由发送方承担重复扣费与冗余 Delivery 的结果
+- send 中 receiver == address(0) → revert；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert
+- receivers[] 含重复地址：不 revert，由发送方承担。addFriends/addToBlacklist 重复 add 为 no-op；remove 不存在的为 no-op
 - publicKey：设为空 bytes 表示清除
 
 ---
@@ -193,7 +196,18 @@ constructor(
 - receivers 重复：不 revert，由发送方承担
 - Message/Delivery ID 从 1 起始
 
-### 9.2 隐式约定（实现时注意）
+### 9.2 审阅发现的问题
+
+| 问题 | 处理 |
+|------|------|
+| **getDefaultFee 除零** | maxSupply 为 0 时除法异常；建议 revert 或约定 token 部署时 maxSupply > 0 |
+| **sendToMany 空数组** | receivers.length==0 时应 revert，与 sendBroadcast 一致 |
+| **缺失错误** | `ArraysLengthMismatch`（sendToMany 各数组长度不一致）、`MessageNotFound`（sendBroadcastByMessageId 的 messageId 不存在） |
+| **addFriends 重复** | 已存在的好友再次 add 应 no-op，不重复写入 friendsList |
+| **removeFriends 不存在** | 移除不在列表中的地址应 no-op |
+| **已补充 View** | getFee、isFriend、isBlacklisted 已加入接口 |
+
+### 9.3 隐式约定（实现时注意）
 
 - 发送前发送方须 `approve(chat, amount)`；fee=0 时无需 approval
 - `block.number < originBlocks` 时 Phase 未启动，发送会因 `roundByBlockNumber` revert
