@@ -3,6 +3,7 @@ pragma solidity =0.8.17;
 
 interface ILOVE20ChatErrors {
     error InvalidReceiver();
+    error InvalidToken();
     error MessageTooLarge();
     error InvalidPublicKey();
     error SenderBlacklisted();

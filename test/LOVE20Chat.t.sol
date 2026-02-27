@@ -3,19 +3,20 @@ pragma solidity =0.8.17;
 
 import {Test} from "forge-std/Test.sol";
 import {LOVE20Chat} from "../src/LOVE20Chat.sol";
+import {MockLOVE20Token} from "./mocks/MockLOVE20Token.sol";
 
-/**
- * @title LOVE20ChatTest
- * @notice Test suite for LOVE20Chat
- */
 contract LOVE20ChatTest is Test {
+    MockLOVE20Token public token;
     LOVE20Chat public chat;
 
     function setUp() public {
-        chat = new LOVE20Chat();
+        token = new MockLOVE20Token(100e18);
+        chat = new LOVE20Chat(address(token), 0, 30126);
     }
 
-    function testPlaceholder() public view {
-        assertEq(address(chat) != address(0), true);
+    function testConstructorStoresTokenAndPhase() public view {
+        assertEq(address(chat.token()), address(token));
+        assertEq(chat.originBlocks(), 0);
+        assertEq(chat.phaseBlocks(), 30126);
     }
 }
