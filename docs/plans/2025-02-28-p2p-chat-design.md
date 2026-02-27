@@ -1,117 +1,117 @@
-# LOVE20 P2P Chat Protocol Design
+# LOVE20 P2P 聊天协议设计
 
-## 1. Overview
+## 1. 概述
 
-On-chain point-to-point chat protocol in the LOVE20 ecosystem. Messages are fully stored on-chain. LOVE20Chat inherits Phase; uses a single LOVE20 token for message fees; immutable once deployed.
+LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。LOVE20Chat 继承 Phase；使用单一代币 LOVE20 收取消息费；部署后不可升级。
 
-### Core Entities
+### 核心实体
 
-- **Sender**: Address initiating a message
-- **Receiver**: Address receiving a message
-- **Message**: Content only (body, encrypted, extraFormat, extraData)
-- **Delivery**: Routing record (messageId, sender, blockNumber) — created per send
+- **发送方 (Sender)**：发起消息的地址
+- **接收方 (Receiver)**：接收消息的地址
+- **消息 (Message)**：仅存内容（body、encrypted、extraFormat、extraData）
+- **投递 (Delivery)**：路由记录（messageId、sender、blockNumber）——每次发送创建
 
-### Key Rules
+### 核心规则
 
-- Receiver configures: fee, friends, blacklist, publicKey
-- Friend → no fee; blacklisted → cannot send
-- Default fee (when fee=0): `(maxSupply - totalSupply) * 1e18 / maxSupply` (wei)
-- Fee split: 1% burn, 99% to receiver
-- Contract is immutable
+- 接收方配置：fee、friends、blacklist、publicKey
+- 好友 → 免费用；黑名单 → 禁止发送
+- 默认费用（fee=0 时）：`(maxSupply - totalSupply) * 1e18 / maxSupply`（wei）
+- 费用分配：1% 销毁，99% 归接收方
+- 合约不可升级
 
 ---
 
-## 2. Receiver Configuration
+## 2. 接收方配置
 
-| Config | Type | Default | Description |
-|--------|------|---------|-------------|
-| fee | uint256 | 0 | LOVE20 amount (wei). 0 = use default formula |
-| publicKey | bytes | empty | secp256k1 uncompressed, 65 bytes. Empty = no encryption expected |
-| friends | address[] | [] | Batch add/remove, no limit |
-| blacklist | address[] | [] | Batch add/remove, no limit |
+| 配置项 | 类型 | 默认 | 说明 |
+|--------|------|------|------|
+| fee | uint256 | 0 | LOVE20 数量（wei）。0 = 使用默认公式 |
+| publicKey | bytes | 空 | secp256k1 非压缩，65 字节。空 = 不要求加密 |
+| friends | address[] | [] | 批量增删，无上限 |
+| blacklist | address[] | [] | 批量增删，无上限 |
 
-### Fee Formula (fee=0)
+### 默认费用公式（fee=0）
 
 ```
 feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 ```
 
-### Methods
+### 方法
 
-- `setFee(uint256)`, `setPublicKey(bytes)` — length must be 0 or 65
-- `addFriends(address[])`, `removeFriends(address[])`
-- `addToBlacklist(address[])`, `removeFromBlacklist(address[])`
+- `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
+- `addFriends(address[])`、`removeFriends(address[])`
+- `addToBlacklist(address[])`、`removeFromBlacklist(address[])`
 
 ---
 
-## 3. Message & Delivery
+## 3. Message 与 Delivery
 
-### Message (content only)
+### Message（仅内容）
 
-| Field | Type | Description |
-|-------|------|-------------|
-| body | bytes | Plaintext or ciphertext |
-| encrypted | bool | Whether body is encrypted |
-| extraFormat | uint8 | How to parse extraData |
-| extraData | bytes | Extended data |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| body | bytes | 明文或密文 |
+| encrypted | bool | body 是否加密 |
+| extraFormat | uint8 | 如何解析 extraData |
+| extraData | bytes | 扩展数据 |
 
-**Constraint**: `body.length + extraData.length <= 32_768`
+**约束**：`body.length + extraData.length <= 32_768`
 
 ### Delivery
 
-| Field | Type | Description |
-|-------|------|-------------|
-| messageId | uint256 | Reference to Message |
-| sender | address | Sender address |
-| blockNumber | uint256 | Block when sent |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| messageId | uint256 | 指向 Message |
+| sender | address | 发送方地址 |
+| blockNumber | uint256 | 发送时的区块号 |
 
-No round (derive via `roundByBlockNumber(blockNumber)`). No receivers (receiver is index key).
+不含 round（可通过 `roundByBlockNumber(blockNumber)` 推导）。不含 receivers（receiver 为索引键）。
 
-### Indexing
+### 索引
 
-- `receiverRoundDeliveryIds[receiver][round]` — all deliveries to receiver in round
-- `receiverRoundSenderDeliveryIds[receiver][round][sender]` — secondary index
+- `receiverRoundDeliveryIds[receiver][round]` — 该接收方在该轮的所有 delivery
+- `receiverRoundSenderDeliveryIds[receiver][round][sender]` — 二级索引
 
-Both updated on send.
+发送时同时更新两处索引。
 
 ---
 
-## 4. Send Modes
+## 4. 发送模式
 
 ### 4.1 send(receiver, body, encrypted, extraFormat, extraData)
 
-1v1, creates new Message + Delivery.
+1v1，新建 Message + Delivery。
 
 ### 4.2 sendToMany(receivers[], bodies[], encrypted, extraFormat, extraData)
 
-1vN different. `receivers.length == bodies.length`. N new Messages, N Deliveries.
+1vN 不同内容。`receivers.length == bodies.length`。N 条新 Message，N 个 Delivery。
 
 ### 4.3 sendBroadcast(receivers[], body, encrypted, extraFormat, extraData)
 
-1vN same. One new Message, N Deliveries (one per receiver, sharing messageId/sender/blockNumber). Each receiver indexed.
+1vN 相同内容。一条新 Message，N 个 Delivery（每个 receiver 一个，共享 messageId/sender/blockNumber）。每个 receiver 都被索引。
 
 ### 4.4 sendByRef(messageId, receivers[])
 
-Reuse existing plaintext Message (encrypted must be false). Only creates Deliveries. No new content storage.
+复用已有明文 Message（encrypted 须为 false）。仅创建 Delivery，不新增内容存储。
 
 ---
 
-## 5. Send Flow
+## 5. 发送流程
 
-1. Validate: receiver ≠ 0; body+extraData ≤ 32KB; if receiver has publicKey, length==65
-2. Blacklist: revert if sender in receiver's blacklist
-3. Fee: friend → 0; else fee from config or default formula
-4. Transfer & split: transferFrom(sender, this, fee); burn(1%); transfer(receiver, 99%)
-5. Store: Message (if new), Delivery; update both indexes per receiver
-6. Emit event
+1. 校验：receiver ≠ 0；body+extraData ≤ 32KB；若 receiver 有 publicKey，则 length==65
+2. 黑名单：若 sender 在 receiver 的黑名单中则 revert
+3. 费用：好友 → 0；否则从配置或默认公式取 fee
+4. 转账与分配：transferFrom(sender, this, fee)；burn(1%)；transfer(receiver, 99%)
+5. 存储：Message（若新建）、Delivery；按 receiver 更新两处索引
+6. 发出事件
 
-Round = `currentRound()` at send time.
+round = 发送时的 `currentRound()`。
 
 ---
 
-## 6. Interfaces
+## 6. 接口
 
-### Constructor
+### 构造函数
 
 ```solidity
 constructor(
@@ -121,9 +121,9 @@ constructor(
 )
 ```
 
-Inherits Phase(originBlocks_, phaseBlocks_).
+继承 Phase(originBlocks_, phaseBlocks_)。
 
-### Config
+### 配置
 
 - `setFee(uint256 feeWei)`
 - `setPublicKey(bytes calldata pubKey)`
@@ -132,7 +132,7 @@ Inherits Phase(originBlocks_, phaseBlocks_).
 - `addToBlacklist(address[] calldata)`
 - `removeFromBlacklist(address[] calldata)`
 
-### Send
+### 发送
 
 - `send(address receiver, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
 - `sendToMany(address[] calldata receivers, bytes[] calldata bodies, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
@@ -145,24 +145,24 @@ Inherits Phase(originBlocks_, phaseBlocks_).
 - `getDeliveryById(uint256 deliveryId)` → Delivery
 - `getReceiverDeliveries(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)
 
-### Events (KV style)
+### 事件（KV 风格）
 
 - `MessageCreated(messageId, encrypted, extraFormat)`
 - `DeliveryCreated(deliveryId, messageId, sender, receiver, round, blockNumber, fee)`
-- `ConfigUpdated(address indexed user, key, value)` or per-config events
+- `ConfigUpdated(address indexed user, key, value)` 或按配置项分别事件
 
 ---
 
-## 7. Edge Cases
+## 7. 边界情况
 
-- maxSupply == totalSupply → default fee = 0
-- sendByRef: messageId must exist, message.encrypted must be false
-- Empty receivers[] in sendBroadcast/sendByRef → revert
-- publicKey: set to empty bytes to clear
+- maxSupply == totalSupply → 默认 fee = 0
+- sendByRef：messageId 必须存在，message.encrypted 必须为 false
+- sendBroadcast/sendByRef 中 receivers[] 为空 → revert
+- publicKey：设为空 bytes 表示清除
 
 ---
 
-## 8. Dependencies
+## 8. 依赖
 
-- ILOVE20Token (maxSupply, totalSupply, transferFrom, transfer, burn)
-- Phase (inherited)
+- ILOVE20Token（maxSupply、totalSupply、transferFrom、transfer、burn）
+- Phase（继承）
