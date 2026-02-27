@@ -24,7 +24,7 @@
 - `uint256 constant MAX_MESSAGE_SIZE = 32_768;`
 - `uint256 constant BURN_BPS = 100;` // 1%
 - `uint256 constant RECEIVER_BPS = 9900;` // 99%
-- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`
+- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`、`Unauthorized`（For 变体鉴权失败）
 - 事件（KV 风格）：`MessageCreated`、`DeliveryCreated`、`FeeSet`、`PublicKeySet`、`FriendsAdded` 等
 
 **步骤 2：** 将错误定义加入接口（或单独的 ILOVE20ChatErrors）
@@ -150,7 +150,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+**步骤 1：** 为 getDelegate、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
 
 **步骤 2：** 实现所有 view 函数
 
@@ -163,7 +163,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0
+**步骤 1：** 增加测试：黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、For 变体 Unauthorized、receivers 重复（若约定 revert）
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 

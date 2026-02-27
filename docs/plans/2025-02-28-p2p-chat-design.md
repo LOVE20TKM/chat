@@ -105,7 +105,7 @@ feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 1. 校验：receiver ≠ 0；body+extraData ≤ 32KB；若 receiver 有 publicKey，则 length==65
 2. 黑名单：若 sender 在 receiver 的黑名单中则 revert
 3. 费用：好友 → 0；否则从配置或默认公式取 fee
-4. 转账与分配：transferFrom(sender, this, fee)；burn(1%)；transfer(receiver, 99%)
+4. 转账与分配：fee > 0 时 transferFrom(sender, this, fee)、burn(1%)、transfer(receiver, 99%)；fee = 0 时跳过
 5. 存储：Message（若新建）、Delivery；按 receiver 更新两处索引
 6. 发出事件
 
@@ -146,6 +146,7 @@ constructor(
 
 ### View
 
+- `getDelegate(address receiver)` → address
 - `getMessage(uint256 messageId)` → Message
 - `getDeliveryById(uint256 deliveryId)` → Delivery
 - `getReceiverDeliveries(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)
@@ -163,6 +164,7 @@ constructor(
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
 - sendBroadcast/sendBroadcastByMessageId 中 receivers[] 为空 → revert
+- receivers[] 含重复地址：建议 revert 或显式约定去重，避免重复扣费
 - publicKey：设为空 bytes 表示清除
 
 ---
@@ -171,3 +173,23 @@ constructor(
 
 - ILOVE20Token（maxSupply、totalSupply、transferFrom、transfer、burn）
 - Phase（继承）
+
+---
+
+## 9. 补充与待确认
+
+### 9.1 已补充
+
+- getDelegate 已加入 View
+- fee=0 跳过转账已写入发送流程
+- For 变体需 Unauthorized 错误
+- receivers 去重待确认（见边界情况）
+
+### 9.2 待确认
+
+- **Message/Delivery ID 起始**：0 还是 1？建议从 1 起始，0 可作为无效标记。
+
+### 9.3 隐式约定（实现时注意）
+
+- 发送前发送方须 `approve(chat, amount)`；fee=0 时无需 approval
+- `block.number < originBlocks` 时 Phase 未启动，发送会因 `roundByBlockNumber` revert
