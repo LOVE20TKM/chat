@@ -17,7 +17,7 @@ contract MockLOVE20Token is ERC20, ILOVE20Token {
         _mint(to, amount);
     }
 
-    function burn(uint256 amount) public override {
+    function burn(uint256 amount) external override {
         _burn(msg.sender, amount);
     }
 

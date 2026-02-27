@@ -21,12 +21,11 @@
 
 **步骤 1：** 创建 `ILOVE20Chat.sol`，包含：
 - `struct Message { bytes body; bool encrypted; uint8 extraFormat; bytes extraData; }`
-- `struct Delivery { uint256 messageId; address sender; uint256 blockNumber; }`
+- `struct Delivery { uint256 messageId; address sender; address receiver; uint256 blockNumber; }`
 - `uint256 constant MAX_MESSAGE_SIZE = 32_768;`
 - `uint256 constant BURN_BPS = 100;` // 1%
-- `uint256 constant RECEIVER_BPS = 9900;` // 99%
-- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`、`MessageNotFound`、`ArraysLengthMismatch`、`Unauthorized`（For 变体鉴权失败）
-- 事件（KV 风格）：`MessageCreated`、`DeliveryCreated`、`FeeSet`、`PublicKeySet`、`FriendsAdded` 等
+- 错误：`InvalidReceiver`、`MessageTooLarge`、`InvalidPublicKey`、`SenderBlacklisted`、`InvalidMessageForRef`、`MessageNotFound`、`ArraysLengthMismatch`、`Unauthorized`（account/sender 非本人且非 delegate 时鉴权失败）
+- 事件（KV 风格、一般现在时）：`MessageCreate`、`DeliveryCreate`、`FeeSet`、`PublicKeySet`、`FriendUpdate`、`BlacklistUpdate`、`DelegateSet`
 
 **步骤 2：** 将错误定义加入接口（或单独的 ILOVE20ChatErrors）
 
@@ -50,7 +49,7 @@ git commit -m "feat(chat): add ILOVE20Chat interface and constants"
 ```solidity
 function testConstructorStoresTokenAndPhase() public {
     LOVE20Chat c = new LOVE20Chat(address(token), 0, 30126);
-    assertEq(address(c.token()), address(token));
+    assertEq(c.LOVE20_TOKEN_ADDRESS(), address(token));
     assertEq(c.originBlocks(), 0);
     assertEq(c.phaseBlocks(), 30126);
 }
@@ -58,7 +57,7 @@ function testConstructorStoresTokenAndPhase() public {
 
 **步骤 2：** 执行 `forge test -v` → 预期失败（无 token()，构造函数不匹配）
 
-**步骤 3：** 实现 LOVE20Chat 继承 Phase：constructor(token_, originBlocks_, phaseBlocks_)、Phase(originBlocks_, phaseBlocks_)、存储 token、添加 token() view
+**步骤 3：** 实现 LOVE20Chat 继承 Phase：constructor(token_, originBlocks_, phaseBlocks_)、Phase(originBlocks_, phaseBlocks_)、存储 token、添加 LOVE20_TOKEN_ADDRESS() view
 
 **步骤 4：** 执行 `forge test -v` → 预期通过
 
@@ -77,11 +76,11 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setDelegate(delegate，address(0) 清除)、及 For 变体（addFriendsFor 等）编写失败测试
+**步骤 1：** 为 setFee、setPublicKey、addFriends、removeFriends、addToBlacklist、removeFromBlacklist、setDelegate（统一 account 参数，address(0) 清除）编写失败测试
 
 **步骤 2：** 实现存储：`mapping(address => uint256) fee`、`mapping(address => bytes) publicKey`、`mapping(address => mapping(address => bool)) friends`、`mapping(address => address[]) friendsList`（与 friends 映射同步，用于 getFriendsCount/getFriends 分页）、`mapping(address => mapping(address => bool)) blacklist`、`mapping(address => address[]) blacklistList`（用于 getBlacklistCount/getBlacklist 分页）、`mapping(address => address) delegate` — 单一代理，address(0) 表示无
 
-**步骤 3：** 实现 setter 及 For 变体（调用者须为 receiver 或其 delegate）、setDelegate(delegate) 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、addFriends 重复 no-op 且若在黑名单则先 removeFromBlacklist、addToBlacklist 若在好友则先 removeFriends、remove 不存在 no-op、emit 事件
+**步骤 3：** 实现 setter（统一 account/receiver 参数，调用者须为 account/receiver 或其 delegate）、setDelegate 非零设置/零清除、校验（publicKey 为 0 或 65 字节）、addFriends 重复 no-op 且若在黑名单则先 removeFromBlacklist、addToBlacklist 若在好友则先 removeFriends、remove 不存在 no-op、emit 事件
 
 **步骤 4：** 运行测试 → 通过，提交
 
@@ -151,7 +150,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 - 修改：`src/LOVE20Chat.sol`
 - 测试：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 为 getDefaultFee、getFee、getPublicKey、getDelegate、isFriend、isBlacklisted、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries（分页、sender 过滤）编写测试
+**步骤 1：** 为 getDefaultFee、getFee、getPublicKey、getDelegate、isFriend、isBlacklisted、getFriendsCount/getFriends（分页）、getBlacklistCount/getBlacklist（分页）、getMessage、getDeliveryById、getReceiverDeliveries、getReceiverDeliveriesBySender（分页）编写测试
 
 **步骤 2：** 实现所有 view 函数
 
@@ -164,7 +163,7 @@ git commit -m "feat(chat): LOVE20Chat extends Phase, constructor"
 **涉及文件：**
 - 修改：`test/LOVE20Chat.t.sol`
 
-**步骤 1：** 增加测试：构造函数 token==0 revert、For 变体 receiver==0 revert、send/sendToMany/sendBroadcast/sendBroadcastByMessageId 中 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、For 变体 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
+**步骤 1：** 增加测试：构造函数 token==0 revert、account/receiver 为 address(0) revert、send/sendToMany/sendBroadcast/sendBroadcastByMessageId 中 receiver==0 revert、黑名单 revert、body+extraData > 32KB revert、publicKey 长度校验、maxSupply==totalSupply 时 fee=0、fee=0 跳过转账、费用尾数归接收方、account/sender 非本人且非 delegate 时 Unauthorized、receivers 重复不 revert、addFriends 若在黑名单则先移出、addToBlacklist 若在好友则先解除、空数组 no-op、getMessage(0)/getDeliveryById(0) revert
 
 **步骤 2：** 运行完整测试套件 → 通过，提交
 

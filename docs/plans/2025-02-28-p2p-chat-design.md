@@ -9,7 +9,7 @@ LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。L
 - **发送方 (Sender)**：发起消息的地址
 - **接收方 (Receiver)**：接收消息的地址
 - **消息 (Message)**：仅存内容（body、encrypted、extraFormat、extraData）
-- **投递 (Delivery)**：路由记录（messageId、sender、blockNumber）——每次发送创建
+- **投递 (Delivery)**：路由记录（messageId、sender、receiver、blockNumber）——每次发送创建
 
 ### 核心规则
 
@@ -37,14 +37,12 @@ LOVE20 生态内的链上点对点聊天协议。消息全部存储于链上。L
 feeWei = (token.maxSupply() - token.totalSupply()) * 1e18 / token.maxSupply()
 ```
 
-### 方法
+### 方法（统一 account/receiver 参数，调用者 = account/receiver 或 delegate）
 
-- `setFee(uint256)`、`setPublicKey(bytes)` — publicKey 长度须为 0 或 65
-- `addFriends(address[])`、`removeFriends(address[])` — addFriends 时若地址在黑名单则自动 removeFromBlacklist
-- `addToBlacklist(address[])`、`removeFromBlacklist(address[])` — addToBlacklist 时若地址在好友列表则自动 removeFriends
-- `setDelegate(address delegate)` — delegate 非零为设置代理，address(0) 为清除代理
-
-**代理代设**：`addFriendsFor(receiver, address[])`、`removeFriendsFor(receiver, address[])`、`addToBlacklistFor(receiver, address[])`、`removeFromBlacklistFor(receiver, address[])`、`setFeeFor(receiver, uint256)`、`setPublicKeyFor(receiver, bytes)`。调用者须为 receiver 或其 delegate。
+- `setFee(account, feeWei)`、`setPublicKey(account, pubKey)` — publicKey 长度须为 0 或 65
+- `addFriends(receiver, address[])`、`removeFriends(receiver, address[])` — addFriends 时若地址在黑名单则自动 removeFromBlacklist
+- `addToBlacklist(receiver, address[])`、`removeFromBlacklist(receiver, address[])` — addToBlacklist 时若地址在好友列表则自动 removeFriends
+- `setDelegate(account, delegate)` — delegate 非零为设置代理，address(0) 为清除；delegate=account 时 revert InvalidDelegate
 
 ---
 
@@ -69,9 +67,10 @@ Message/Delivery ID 从 1 起始。
 |------|------|------|
 | messageId | uint256 | 指向 Message |
 | sender | address | 发送方地址 |
+| receiver | address | 接收方地址 |
 | blockNumber | uint256 | 发送时的区块号 |
 
-不含 round（可通过 `roundByBlockNumber(blockNumber)` 推导）。不含 receivers（receiver 为索引键）。
+不含 round（可通过 `roundByBlockNumber(blockNumber)` 推导）。
 
 ### 索引
 
@@ -98,7 +97,7 @@ Message/Delivery ID 从 1 起始。
 
 ### 4.4 sendBroadcastByMessageId(receivers[], messageId)
 
-复用已有明文 Message（encrypted 须为 false）。仅创建 Delivery，不新增内容存储。
+复用已有明文 Message（encrypted 须为 false）。仅创建 Delivery，不新增内容存储。**任何人均可作为 sender 付费转发**，调用者须为 sender 或其 delegate；Delivery.sender 为 sender 参数。
 
 ---
 
@@ -117,6 +116,14 @@ round = 发送时的 `currentRound()`。
 
 ## 6. 接口
 
+### 6.0 统一 API 说明
+
+配置与发送均带 `account`/`sender` 参数，调用者须为 `account`/`sender` 或其 delegate：
+
+- **配置类**：`setFee(account, feeWei)` — 自身配置时 `account = msg.sender`；delegate 代设时 `account` 为被代理者
+- **发送类**：`send(sender, receiver, body, ...)` — 自身发送时 `sender = msg.sender`；delegate 代发时 `sender` 为被代理的账户
+- **好友/黑名单**：`addFriends(receiver, addrs)` — 调用者须为 receiver 或其 delegate
+
 ### 构造函数
 
 ```solidity
@@ -127,24 +134,26 @@ constructor(
 )
 ```
 
-继承 Phase(originBlocks_, phaseBlocks_)。
+继承 Phase(originBlocks_, phaseBlocks_)。phaseBlocks_ 须 > 0，否则 revert InvalidPhaseBlocks。
 
-### 配置
+### 批量大小
 
-- `setFee(uint256 feeWei)` / `setFeeFor(address receiver, uint256 feeWei)`
-- `setPublicKey(bytes calldata pubKey)` / `setPublicKeyFor(address receiver, bytes calldata pubKey)`
-- `addFriends(address[] calldata)` / `addFriendsFor(address receiver, address[] calldata)`
-- `removeFriends(address[] calldata)` / `removeFriendsFor(address receiver, address[] calldata)`
-- `addToBlacklist(address[] calldata)` / `addToBlacklistFor(address receiver, address[] calldata)`
-- `removeFromBlacklist(address[] calldata)` / `removeFromBlacklistFor(address receiver, address[] calldata)`
-- `setDelegate(address delegate)` — 非零为设置代理，address(0) 为清除（仅作用于 msg.sender）
+sendToMany、sendBroadcast、sendBroadcastByMessageId 的 receivers 数组及 addFriends/addToBlacklist 的 addrs 均无合约内长度上限；调用方需自行评估 gas 成本，建议分批调用。
 
-### 发送
+### 配置（统一 account 参数，调用者 = account 或 delegate[account]）
 
-- `send(address receiver, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
-- `sendToMany(address[] calldata receivers, bytes[] calldata bodies, bool[] calldata encrypted, uint8[] calldata extraFormat, bytes[] calldata extraData)`
-- `sendBroadcast(address[] calldata receivers, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
-- `sendBroadcastByMessageId(address[] calldata receivers, uint256 messageId)`
+- `setFee(address account, uint256 feeWei)`
+- `setPublicKey(address account, bytes calldata pubKey)`
+- `addFriends(address receiver, address[] calldata)`、`removeFriends(address receiver, address[] calldata)`
+- `addToBlacklist(address receiver, address[] calldata)`、`removeFromBlacklist(address receiver, address[] calldata)`
+- `setDelegate(address account, address delegate)` — 非零为设置代理，address(0) 为清除；delegate=account 时 revert InvalidDelegate
+
+### 发送（统一 sender 参数，调用者 = sender 或 delegate[sender]）
+
+- `send(address sender, address receiver, bytes calldata body, bool encrypted, uint8 extraFormat, bytes calldata extraData)`
+- `sendToMany(address sender, address[] calldata receivers, ...)`
+- `sendBroadcast(address sender, address[] calldata receivers, ...)`
+- `sendBroadcastByMessageId(address sender, address[] calldata receivers, uint256 messageId)`
 
 ### View
 
@@ -160,13 +169,14 @@ constructor(
 - `getBlacklist(address receiver, uint256 offset, uint256 limit)` → (address[] memory, bool hasMore)
 - `getMessage(uint256 messageId)` → Message
 - `getDeliveryById(uint256 deliveryId)` → Delivery
-- `getReceiverDeliveries(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)
+- `getReceiverDeliveries(address receiver, uint256 round, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)，该 round 下所有 delivery
+- `getReceiverDeliveriesBySender(address receiver, uint256 round, address sender, uint256 offset, uint256 limit)` → (Delivery[] memory, bool hasMore)，按 sender 过滤；sender 不得为 address(0)，取全部请用 getReceiverDeliveries
 
-### 事件（KV 风格）
+### 事件（KV 风格、一般现在时）
 
-- `MessageCreated(messageId, encrypted, extraFormat)`
-- `DeliveryCreated(deliveryId, messageId, sender, receiver, round, blockNumber, fee)`
-- `ConfigUpdated(address indexed user, key, value)` 或按配置项分别事件
+- `MessageCreate(messageId, encrypted, extraFormat)`
+- `DeliveryCreate(deliveryId, messageId, sender, receiver, round, blockNumber, fee)`
+- 按配置项分别事件：`FeeSet`、`PublicKeySet`、`FriendUpdate`、`BlacklistUpdate`、`DelegateSet`
 
 ---
 
@@ -174,12 +184,13 @@ constructor(
 
 - maxSupply == totalSupply → 默认 fee = 0
 - sendBroadcastByMessageId：messageId 必须存在，message.encrypted 必须为 false
-- 任意 receiver 为 address(0) → revert；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert
+- 任意 receiver 为 address(0) → revert InvalidReceiver；sendToMany、sendBroadcast、sendBroadcastByMessageId 中 receivers[] 为空 → revert EmptyReceivers
 - receivers[] 含重复地址：不 revert，由发送方承担。addFriends 重复 add 为 no-op，若在黑名单则先移出黑名单；addToBlacklist 若已在黑名单为 no-op，若在好友列表则先解除好友；remove 不存在的为 no-op
 - publicKey：设为空 bytes 表示清除
 - addFriends：若待加入地址在黑名单，则先自动移出黑名单再加入好友
 - addToBlacklist：若待加入地址在好友列表，则先自动解除好友再加入黑名单
-- addFriends/removeFriends/addToBlacklist/removeFromBlacklist 传入空数组为 no-op；For 变体 receiver == address(0) → revert
+- addFriends/removeFriends/addToBlacklist/removeFromBlacklist 传入空数组为 no-op；account/receiver 为 address(0) → revert
+- addrs 中不得含 address(0)：addFriends/addToBlacklist 会 revert InvalidReceiver；remove 时 address(0) 被跳过
 - getMessage(0)、getDeliveryById(0) 等无效 ID → revert（MessageNotFound 或等效）
 - 构造函数 token_ == address(0) → revert
 
@@ -190,6 +201,8 @@ constructor(
 - ILOVE20Token（maxSupply、totalSupply、transferFrom、transfer、burn）
 - Phase（继承）
 
+**ILOVE20Token.burn**：须从调用者（本合约）余额扣减，与 Mock 语义一致；已确认。
+
 ---
 
 ## 9. 补充与待确认
@@ -198,7 +211,7 @@ constructor(
 
 - getDelegate 已加入 View
 - 实际 fee=0 时跳过转账；配置 fee=0 表示使用默认定价
-- For 变体需 Unauthorized 错误
+- account/sender 非本人且非 delegate 时 revert Unauthorized
 - receivers 重复：不 revert，由发送方承担
 - Message/Delivery ID 从 1 起始
 
@@ -228,3 +241,4 @@ constructor(
 - [ ] sendToMany 五数组长度一致；空数组 revert
 - [ ] 费用分配：burnAmount = fee/100，receiverAmount = fee - burnAmount，无尾数滞留
 - [ ] 任意 receiver 为 address(0) 时 revert
+- [ ] Delivery 含 receiver 字段，与 DeliveryCreated 事件一致

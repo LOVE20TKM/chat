@@ -4,29 +4,40 @@ pragma solidity =0.8.17;
 import {Phase} from "./Phase.sol";
 import {ILOVE20Token} from "./interfaces/ILOVE20Token.sol";
 import {ILOVE20Chat} from "./interfaces/ILOVE20Chat.sol";
-import {LOVE20ChatConstants} from "./libraries/LOVE20ChatConstants.sol";
+import {
+    EnumerableSet
+} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 
 /**
  * @title LOVE20Chat
  * @notice P2P chat-on-chain in LOVE20 ecosystem
  */
 contract LOVE20Chat is Phase, ILOVE20Chat {
-    ILOVE20Token public immutable token;
+    using EnumerableSet for EnumerableSet.AddressSet;
+
+    uint256 public constant MAX_MESSAGE_SIZE = 32_768;
+    uint256 public constant BURN_BPS = 100; // 1%
+
+    ILOVE20Token internal immutable _love20Token;
+
+    function LOVE20_TOKEN_ADDRESS() external view returns (address) {
+        return address(_love20Token);
+    }
 
     mapping(address => uint256) public fee;
     mapping(address => bytes) public publicKey;
-    mapping(address => mapping(address => bool)) public friends;
-    mapping(address => address[]) public friendsList;
-    mapping(address => mapping(address => bool)) public blacklist;
-    mapping(address => address[]) public blacklistList;
+    mapping(address => EnumerableSet.AddressSet) internal _friendsSet;
+    mapping(address => EnumerableSet.AddressSet) internal _blacklistSet;
     mapping(address => address) public delegate;
 
-    uint256 private nextMessageId = 1;
-    uint256 private nextDeliveryId = 1;
-    mapping(uint256 => Message) private messages;
-    mapping(uint256 => Delivery) private deliveries;
-    mapping(address => mapping(uint256 => uint256[])) private receiverRoundDeliveryIds;
-    mapping(address => mapping(uint256 => mapping(address => uint256[]))) private receiverRoundSenderDeliveryIds;
+    uint256 internal _nextMessageId = 1;
+    uint256 internal _nextDeliveryId = 1;
+    mapping(uint256 => Message) internal _messages;
+    mapping(uint256 => Delivery) internal _deliveries;
+    mapping(address => mapping(uint256 => uint256[]))
+        internal _receiverRoundDeliveryIds;
+    mapping(address => mapping(uint256 => mapping(address => uint256[])))
+        internal _receiverRoundSenderDeliveryIds;
 
     constructor(
         address token_,
@@ -34,160 +45,134 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         uint256 phaseBlocks_
     ) Phase(originBlocks_, phaseBlocks_) {
         if (token_ == address(0)) revert InvalidToken();
-        token = ILOVE20Token(token_);
+        _love20Token = ILOVE20Token(token_);
     }
 
     function _requireAuth(address receiver) internal view {
-        if (msg.sender != receiver && msg.sender != delegate[receiver]) revert Unauthorized();
+        if (msg.sender != receiver && msg.sender != delegate[receiver])
+            revert Unauthorized();
     }
 
-    function setFee(uint256 feeWei) external {
-        fee[msg.sender] = feeWei;
-        emit FeeSet(msg.sender, feeWei);
+    function setFee(address account, uint256 feeWei) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        fee[account] = feeWei;
+        emit FeeSet({user: account, fee: feeWei});
     }
 
-    function setFeeFor(address receiver, uint256 feeWei) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        fee[receiver] = feeWei;
-        emit FeeSet(receiver, feeWei);
+    function setPublicKey(address account, bytes calldata pubKey) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        if (pubKey.length != 0 && pubKey.length != 65)
+            revert InvalidPublicKey();
+        publicKey[account] = pubKey;
+        emit PublicKeySet({user: account, publicKey: pubKey});
     }
 
-    function setPublicKey(bytes calldata pubKey) external {
-        if (pubKey.length != 0 && pubKey.length != 65) revert InvalidPublicKey();
-        publicKey[msg.sender] = pubKey;
-        emit PublicKeySet(msg.sender, pubKey);
-    }
-
-    function setPublicKeyFor(address receiver, bytes calldata pubKey) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        if (pubKey.length != 0 && pubKey.length != 65) revert InvalidPublicKey();
-        publicKey[receiver] = pubKey;
-        emit PublicKeySet(receiver, pubKey);
-    }
-
-    function addFriends(address[] calldata addrs) external {
-        _addFriends(msg.sender, addrs);
-    }
-
-    function addFriendsFor(address receiver, address[] calldata addrs) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        _addFriends(receiver, addrs);
+    function addFriends(address account, address[] calldata addrs) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        _addFriends(account, addrs);
     }
 
     function _addFriends(address receiver, address[] calldata addrs) internal {
         if (addrs.length == 0) return;
         for (uint256 i; i < addrs.length; i++) {
             address a = addrs[i];
-            if (blacklist[receiver][a]) {
-                _removeOneFromBlacklist(receiver, a);
+            if (a == address(0)) revert InvalidReceiver();
+            if (_blacklistSet[receiver].contains(a)) {
+                _blacklistSet[receiver].remove(a);
+                emit BlacklistUpdate({user: receiver, addr: a, added: false});
             }
-            if (!friends[receiver][a]) {
-                friends[receiver][a] = true;
-                friendsList[receiver].push(a);
-            }
-        }
-        emit FriendsAdded(receiver, addrs);
-    }
-
-    function removeFriends(address[] calldata addrs) external {
-        _removeFriends(msg.sender, addrs);
-    }
-
-    function removeFriendsFor(address receiver, address[] calldata addrs) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        _removeFriends(receiver, addrs);
-    }
-
-    function _removeFriends(address receiver, address[] calldata addrs) internal {
-        if (addrs.length == 0) return;
-        for (uint256 i; i < addrs.length; i++) {
-            _removeFriend(receiver, addrs[i]);
-        }
-        emit FriendsRemoved(receiver, addrs);
-    }
-
-    function _removeFriend(address receiver, address a) internal {
-        if (!friends[receiver][a]) return;
-        friends[receiver][a] = false;
-        address[] storage list = friendsList[receiver];
-        for (uint256 i; i < list.length; i++) {
-            if (list[i] == a) {
-                list[i] = list[list.length - 1];
-                list.pop();
-                break;
+            if (_friendsSet[receiver].add(a)) {
+                emit FriendUpdate({user: receiver, addr: a, added: true});
             }
         }
     }
 
-    function addToBlacklist(address[] calldata addrs) external {
-        _addToBlacklist(msg.sender, addrs);
+    function removeFriends(address account, address[] calldata addrs) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        _removeFriends(account, addrs);
     }
 
-    function addToBlacklistFor(address receiver, address[] calldata addrs) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        _addToBlacklist(receiver, addrs);
-    }
-
-    function _addToBlacklist(address receiver, address[] calldata addrs) internal {
+    function _removeFriends(
+        address receiver,
+        address[] calldata addrs
+    ) internal {
         if (addrs.length == 0) return;
         for (uint256 i; i < addrs.length; i++) {
             address a = addrs[i];
-            if (friends[receiver][a]) {
-                _removeFriend(receiver, a);
-            }
-            if (!blacklist[receiver][a]) {
-                blacklist[receiver][a] = true;
-                blacklistList[receiver].push(a);
+            if (a == address(0)) continue;
+            if (_friendsSet[receiver].remove(a)) {
+                emit FriendUpdate({user: receiver, addr: a, added: false});
             }
         }
-        emit BlacklistAdded(receiver, addrs);
     }
 
-    function removeFromBlacklist(address[] calldata addrs) external {
-        _removeFromBlacklist(msg.sender, addrs);
+    function addToBlacklist(
+        address account,
+        address[] calldata addrs
+    ) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        _addToBlacklist(account, addrs);
     }
 
-    function removeFromBlacklistFor(address receiver, address[] calldata addrs) external {
-        if (receiver == address(0)) revert InvalidReceiver();
-        _requireAuth(receiver);
-        _removeFromBlacklist(receiver, addrs);
-    }
-
-    function _removeFromBlacklist(address receiver, address[] calldata addrs) internal {
+    function _addToBlacklist(
+        address receiver,
+        address[] calldata addrs
+    ) internal {
         if (addrs.length == 0) return;
         for (uint256 i; i < addrs.length; i++) {
-            _removeOneFromBlacklist(receiver, addrs[i]);
-        }
-        emit BlacklistRemoved(receiver, addrs);
-    }
-
-    function _removeOneFromBlacklist(address receiver, address a) internal {
-        if (!blacklist[receiver][a]) return;
-        blacklist[receiver][a] = false;
-        address[] storage list = blacklistList[receiver];
-        for (uint256 i; i < list.length; i++) {
-            if (list[i] == a) {
-                list[i] = list[list.length - 1];
-                list.pop();
-                break;
+            address a = addrs[i];
+            if (a == address(0)) revert InvalidReceiver();
+            if (_friendsSet[receiver].contains(a)) {
+                _friendsSet[receiver].remove(a);
+                emit FriendUpdate({user: receiver, addr: a, added: false});
+            }
+            if (_blacklistSet[receiver].add(a)) {
+                emit BlacklistUpdate({user: receiver, addr: a, added: true});
             }
         }
     }
 
-    function setDelegate(address delegate_) external {
-        delegate[msg.sender] = delegate_;
-        emit DelegateSet(msg.sender, delegate_);
+    function removeFromBlacklist(
+        address account,
+        address[] calldata addrs
+    ) external {
+        if (account == address(0)) revert InvalidReceiver();
+        _requireAuth(account);
+        _removeFromBlacklist(account, addrs);
     }
 
+    function _removeFromBlacklist(
+        address receiver,
+        address[] calldata addrs
+    ) internal {
+        if (addrs.length == 0) return;
+        for (uint256 i; i < addrs.length; i++) {
+            address a = addrs[i];
+            if (a == address(0)) continue;
+            if (_blacklistSet[receiver].remove(a)) {
+                emit BlacklistUpdate({user: receiver, addr: a, added: false});
+            }
+        }
+    }
+
+    function setDelegate(address account, address delegate_) external {
+        if (account == address(0)) revert InvalidReceiver();
+        if (delegate_ == account) revert InvalidDelegate();
+        _requireAuth(account);
+        delegate[account] = delegate_;
+        emit DelegateSet({user: account, delegate: delegate_});
+    }
+
+    /// @dev (max - totalSupply) * 1e18 / max, in wei. Returns 0 if maxSupply=0.
     function getDefaultFee() public view returns (uint256) {
-        uint256 max = token.maxSupply();
+        uint256 max = _love20Token.maxSupply();
         if (max == 0) return 0;
-        return (max - token.totalSupply()) * 1e18 / max;
+        return ((max - _love20Token.totalSupply()) * 1e18) / max;
     }
 
     function getFee(address receiver) external view returns (uint256) {
@@ -195,7 +180,9 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         return f > 0 ? f : getDefaultFee();
     }
 
-    function getPublicKey(address receiver) external view returns (bytes memory) {
+    function getPublicKey(
+        address receiver
+    ) external view returns (bytes memory) {
         return publicKey[receiver];
     }
 
@@ -203,66 +190,96 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         return delegate[receiver];
     }
 
-    function isFriend(address receiver, address addr) external view returns (bool) {
-        return friends[receiver][addr];
+    function isFriend(
+        address receiver,
+        address addr
+    ) external view returns (bool) {
+        return _friendsSet[receiver].contains(addr);
     }
 
-    function isBlacklisted(address receiver, address addr) external view returns (bool) {
-        return blacklist[receiver][addr];
+    function isBlacklisted(
+        address receiver,
+        address addr
+    ) external view returns (bool) {
+        return _blacklistSet[receiver].contains(addr);
     }
 
     function getFriendsCount(address receiver) external view returns (uint256) {
-        return friendsList[receiver].length;
+        return _friendsSet[receiver].length();
     }
 
-    function getBlacklistCount(address receiver) external view returns (uint256) {
-        return blacklistList[receiver].length;
+    function getBlacklistCount(
+        address receiver
+    ) external view returns (uint256) {
+        return _blacklistSet[receiver].length();
     }
 
-    function getFriends(address receiver, uint256 offset, uint256 limit)
-        external
-        view
-        returns (address[] memory addrs, bool hasMore)
-    {
-        address[] storage list = friendsList[receiver];
-        uint256 total = list.length;
+    function _getPagedFromSet(
+        EnumerableSet.AddressSet storage set,
+        uint256 offset,
+        uint256 limit
+    ) internal view returns (address[] memory addrs, bool hasMore) {
+        uint256 total = set.length();
         if (offset >= total || limit == 0) return (new address[](0), false);
         uint256 end = offset + limit;
         if (end > total) end = total;
         uint256 n = end - offset;
         addrs = new address[](n);
-        for (uint256 i; i < n; i++) addrs[i] = list[offset + i];
+        for (uint256 i; i < n; i++) addrs[i] = set.at(offset + i);
         hasMore = end < total;
     }
 
-    function getBlacklist(address receiver, uint256 offset, uint256 limit)
-        external
-        view
-        returns (address[] memory addrs, bool hasMore)
-    {
-        address[] storage list = blacklistList[receiver];
-        uint256 total = list.length;
-        if (offset >= total || limit == 0) return (new address[](0), false);
-        uint256 end = offset + limit;
-        if (end > total) end = total;
-        uint256 n = end - offset;
-        addrs = new address[](n);
-        for (uint256 i; i < n; i++) addrs[i] = list[offset + i];
-        hasMore = end < total;
+    function getFriends(
+        address receiver,
+        uint256 offset,
+        uint256 limit
+    ) external view returns (address[] memory addrs, bool hasMore) {
+        return _getPagedFromSet(_friendsSet[receiver], offset, limit);
+    }
+
+    function getBlacklist(
+        address receiver,
+        uint256 offset,
+        uint256 limit
+    ) external view returns (address[] memory addrs, bool hasMore) {
+        return _getPagedFromSet(_blacklistSet[receiver], offset, limit);
     }
 
     function getReceiverDeliveries(
+        address receiver,
+        uint256 round,
+        uint256 offset,
+        uint256 limit
+    ) external view returns (Delivery[] memory result, bool hasMore) {
+        return
+            _getReceiverDeliveries(receiver, round, address(0), offset, limit);
+    }
+
+    function getReceiverDeliveriesBySender(
         address receiver,
         uint256 round,
         address sender,
         uint256 offset,
         uint256 limit
     ) external view returns (Delivery[] memory result, bool hasMore) {
+        if (sender == address(0)) revert InvalidSender();
+        return _getReceiverDeliveries(receiver, round, sender, offset, limit);
+    }
+
+    /// @dev sender=0: all in round (internal only); sender!=0: filter by sender
+    function _getReceiverDeliveries(
+        address receiver,
+        uint256 round,
+        address sender,
+        uint256 offset,
+        uint256 limit
+    ) internal view returns (Delivery[] memory result, bool hasMore) {
         uint256 total;
         if (sender == address(0)) {
-            total = receiverRoundDeliveryIds[receiver][round].length;
+            total = _receiverRoundDeliveryIds[receiver][round].length;
         } else {
-            total = receiverRoundSenderDeliveryIds[receiver][round][sender].length;
+            total = _receiverRoundSenderDeliveryIds[receiver][round][sender]
+                .length;
         }
         if (offset >= total || limit == 0) return (new Delivery[](0), false);
         uint256 end = offset + limit;
@@ -270,59 +287,99 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         uint256 n = end - offset;
         result = new Delivery[](n);
         for (uint256 i; i < n; i++) {
-            uint256 id =
-                sender == address(0)
-                    ? receiverRoundDeliveryIds[receiver][round][offset + i]
-                    : receiverRoundSenderDeliveryIds[receiver][round][sender][offset + i];
-            result[i] = deliveries[id];
+            uint256 id = sender == address(0)
+                ? _receiverRoundDeliveryIds[receiver][round][offset + i]
+                : _receiverRoundSenderDeliveryIds[receiver][round][sender][
+                    offset + i
+                ];
+            result[i] = _deliveries[id];
         }
         hasMore = end < total;
     }
 
+    /// @notice Send 1v1 message. Only sender or delegate may call.
     function send(
+        address sender,
         address receiver,
         bytes calldata body,
         bool encrypted,
         uint8 extraFormat,
         bytes calldata extraData
     ) external {
+        if (sender == address(0)) revert InvalidSender();
         if (receiver == address(0)) revert InvalidReceiver();
-        if (body.length + extraData.length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
-        if (blacklist[receiver][msg.sender]) revert SenderBlacklisted();
-
-        uint256 feeWei = friends[receiver][msg.sender] ? 0 : (fee[receiver] > 0 ? fee[receiver] : getDefaultFee());
-        _processFee(msg.sender, receiver, feeWei);
+        _requireAuth(sender);
+        if (body.length + extraData.length > MAX_MESSAGE_SIZE)
+            revert MessageTooLarge();
+        if (_blacklistSet[receiver].contains(sender))
+            revert SenderBlacklisted();
+        uint256 feeWei = _feeFor(sender, receiver);
+        _processFee(sender, receiver, feeWei);
 
         uint256 round = currentRound();
-        uint256 messageId = nextMessageId++;
-        messages[messageId] = Message({
-            body: body,
+        uint256 messageId = _nextMessageId++;
+        _messages[messageId] = _message(body, encrypted, extraFormat, extraData);
+        emit MessageCreate({
+            messageId: messageId,
             encrypted: encrypted,
-            extraFormat: extraFormat,
-            extraData: extraData
+            extraFormat: extraFormat
         });
-        emit MessageCreated(messageId, encrypted, extraFormat);
 
-        uint256 deliveryId = _createDelivery(messageId, msg.sender, receiver, round);
-        emit DeliveryCreated(deliveryId, messageId, msg.sender, receiver, round, block.number, feeWei);
+        uint256 deliveryId = _createDelivery(
+            messageId,
+            sender,
+            receiver,
+            round
+        );
+        emit DeliveryCreate({
+            deliveryId: deliveryId,
+            messageId: messageId,
+            sender: sender,
+            receiver: receiver,
+            round: round,
+            blockNumber: block.number,
+            fee: feeWei
+        });
     }
 
-    function getMessage(uint256 messageId) external view returns (Message memory) {
-        if (messageId == 0 || messageId >= nextMessageId) revert MessageNotFound();
-        return messages[messageId];
+    function getMessage(
+        uint256 messageId
+    ) external view returns (Message memory) {
+        if (messageId == 0 || messageId >= _nextMessageId)
+            revert MessageNotFound();
+        return _messages[messageId];
     }
 
-    function getDeliveryById(uint256 deliveryId) external view returns (Delivery memory) {
-        if (deliveryId == 0 || deliveryId >= nextDeliveryId) revert MessageNotFound();
-        return deliveries[deliveryId];
+    function getDeliveryById(
+        uint256 deliveryId
+    ) external view returns (Delivery memory) {
+        if (deliveryId == 0 || deliveryId >= _nextDeliveryId)
+            revert DeliveryNotFound();
+        return _deliveries[deliveryId];
     }
 
-    function _processFee(address sender, address receiver, uint256 feeWei) internal {
+    /// @dev Fee for sender→receiver: 0 if friend, else configured or default formula
+    function _feeFor(
+        address sender,
+        address receiver
+    ) internal view returns (uint256) {
+        return
+            _friendsSet[receiver].contains(sender)
+                ? 0
+                : (fee[receiver] > 0 ? fee[receiver] : getDefaultFee());
+    }
+
+    /// @dev Assumes ILOVE20Token is standard ERC20 with no callbacks (low reentrancy risk per design 9.3)
+    function _processFee(
+        address sender,
+        address receiver,
+        uint256 feeWei
+    ) internal {
         if (feeWei == 0) return;
-        token.transferFrom(sender, address(this), feeWei);
-        uint256 burnAmount = feeWei / 100;
-        token.burn(burnAmount);
-        token.transfer(receiver, feeWei - burnAmount);
+        _love20Token.transferFrom(sender, address(this), feeWei);
+        uint256 burnAmount = (feeWei * BURN_BPS) / 10_000;
+        _love20Token.burn(burnAmount);
+        _love20Token.transfer(receiver, feeWei - burnAmount);
     }
 
     function _createDelivery(
@@ -331,104 +388,181 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         address receiver,
         uint256 round
     ) internal returns (uint256 deliveryId) {
-        deliveryId = nextDeliveryId++;
-        deliveries[deliveryId] = Delivery({
+        deliveryId = _nextDeliveryId++;
+        _deliveries[deliveryId] = Delivery({
             messageId: messageId,
             sender: sender,
             receiver: receiver,
             blockNumber: block.number
         });
-        receiverRoundDeliveryIds[receiver][round].push(deliveryId);
-        receiverRoundSenderDeliveryIds[receiver][round][sender].push(deliveryId);
+        _receiverRoundDeliveryIds[receiver][round].push(deliveryId);
+        _receiverRoundSenderDeliveryIds[receiver][round][sender].push(
+            deliveryId
+        );
     }
 
+    function _message(
+        bytes calldata body,
+        bool encrypted,
+        uint8 extraFormat,
+        bytes calldata extraData
+    ) internal pure returns (Message memory m) {
+        m.body = body;
+        m.encrypted = encrypted;
+        m.extraFormat = extraFormat;
+        m.extraData = extraData;
+    }
+
+    /// @dev Create message + delivery for one receiver (sendToMany loop)
+    function _sendToOne(
+        address sender,
+        address recv,
+        uint256 round,
+        bytes calldata body,
+        bool encrypted,
+        uint8 extraFormat,
+        bytes calldata extraData
+    ) internal returns (uint256 messageId) {
+        uint256 feeWei = _feeFor(sender, recv);
+        _processFee(sender, recv, feeWei);
+        messageId = _nextMessageId++;
+        _messages[messageId] = _message(body, encrypted, extraFormat, extraData);
+        emit MessageCreate({
+            messageId: messageId,
+            encrypted: encrypted,
+            extraFormat: extraFormat
+        });
+        uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
+        emit DeliveryCreate({
+            deliveryId: deliveryId,
+            messageId: messageId,
+            sender: sender,
+            receiver: recv,
+            round: round,
+            blockNumber: block.number,
+            fee: feeWei
+        });
+    }
+
+    /// @dev Create delivery for existing message (sendBroadcast/sendBroadcastByMessageId loop)
+    function _deliverToReceiver(
+        uint256 messageId,
+        address sender,
+        address recv,
+        uint256 round
+    ) internal {
+        uint256 feeWei = _feeFor(sender, recv);
+        _processFee(sender, recv, feeWei);
+        uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
+        emit DeliveryCreate({
+            deliveryId: deliveryId,
+            messageId: messageId,
+            sender: sender,
+            receiver: recv,
+            round: round,
+            blockNumber: block.number,
+            fee: feeWei
+        });
+    }
+
+    /// @notice Send 1vN different content. Only sender or delegate may call.
     function sendToMany(
+        address sender,
         address[] calldata receivers,
         bytes[] calldata bodies,
         bool[] calldata encrypted,
         uint8[] calldata extraFormat,
         bytes[] calldata extraData
     ) external {
+        if (sender == address(0)) revert InvalidSender();
+        _requireAuth(sender);
         uint256 n = receivers.length;
-        if (n == 0) revert InvalidReceiver();
-        if (n != bodies.length || n != encrypted.length || n != extraFormat.length || n != extraData.length) {
+        if (n == 0) revert EmptyReceivers();
+        if (
+            n != bodies.length ||
+            n != encrypted.length ||
+            n != extraFormat.length ||
+            n != extraData.length
+        ) {
             revert ArraysLengthMismatch();
         }
         uint256 round = currentRound();
-        address sender = msg.sender;
         for (uint256 i; i < n; i++) {
             address recv = receivers[i];
             if (recv == address(0)) revert InvalidReceiver();
-            if (bodies[i].length + extraData[i].length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
-            if (blacklist[recv][sender]) revert SenderBlacklisted();
-            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
-            _processFee(sender, recv, feeWei);
-            uint256 messageId = nextMessageId++;
-            messages[messageId] = Message({
-                body: bodies[i],
-                encrypted: encrypted[i],
-                extraFormat: extraFormat[i],
-                extraData: extraData[i]
-            });
-            emit MessageCreated(messageId, encrypted[i], extraFormat[i]);
-            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
-            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+            if (bodies[i].length + extraData[i].length > MAX_MESSAGE_SIZE)
+                revert MessageTooLarge();
+            if (_blacklistSet[recv].contains(sender))
+                revert SenderBlacklisted();
+            _sendToOne(
+                sender,
+                recv,
+                round,
+                bodies[i],
+                encrypted[i],
+                extraFormat[i],
+                extraData[i]
+            );
         }
     }
 
+    /// @notice Send 1vN same content. Only sender or delegate may call.
     function sendBroadcast(
+        address sender,
         address[] calldata receivers,
         bytes calldata body,
         bool encrypted,
         uint8 extraFormat,
         bytes calldata extraData
     ) external {
+        if (sender == address(0)) revert InvalidSender();
+        _requireAuth(sender);
         uint256 n = receivers.length;
-        if (n == 0) revert InvalidReceiver();
-        if (body.length + extraData.length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
-
-        address sender = msg.sender;
+        if (n == 0) revert EmptyReceivers();
+        if (body.length + extraData.length > MAX_MESSAGE_SIZE)
+            revert MessageTooLarge();
         uint256 round = currentRound();
-        uint256 messageId = nextMessageId++;
-        messages[messageId] = Message({
-            body: body,
+        uint256 messageId = _nextMessageId++;
+        _messages[messageId] = _message(body, encrypted, extraFormat, extraData);
+        emit MessageCreate({
+            messageId: messageId,
             encrypted: encrypted,
-            extraFormat: extraFormat,
-            extraData: extraData
+            extraFormat: extraFormat
         });
-        emit MessageCreated(messageId, encrypted, extraFormat);
 
         for (uint256 i; i < n; i++) {
             address recv = receivers[i];
             if (recv == address(0)) revert InvalidReceiver();
-            if (blacklist[recv][sender]) revert SenderBlacklisted();
-
-            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
-            _processFee(sender, recv, feeWei);
-
-            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
-            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+            if (_blacklistSet[recv].contains(sender))
+                revert SenderBlacklisted();
+            _deliverToReceiver(messageId, sender, recv, round);
         }
     }
 
-    function sendBroadcastByMessageId(address[] calldata receivers, uint256 messageId) external {
-        if (messageId == 0 || messageId >= nextMessageId) revert MessageNotFound();
-        Message storage m = messages[messageId];
+    /// @notice Re-broadcast an existing plaintext message to more receivers. Only sender or delegate may call.
+    /// @param receivers Target addresses
+    /// @param messageId Existing message ID (must be plaintext, i.e. encrypted=false)
+    function sendBroadcastByMessageId(
+        address sender,
+        address[] calldata receivers,
+        uint256 messageId
+    ) external {
+        if (sender == address(0)) revert InvalidSender();
+        _requireAuth(sender);
+        if (messageId == 0 || messageId >= _nextMessageId)
+            revert MessageNotFound();
+        Message storage m = _messages[messageId];
         if (m.encrypted) revert InvalidMessageForRef();
 
         uint256 n = receivers.length;
-        if (n == 0) revert InvalidReceiver();
-
-        address sender = msg.sender;
+        if (n == 0) revert EmptyReceivers();
         uint256 round = currentRound();
         for (uint256 i; i < n; i++) {
             address recv = receivers[i];
             if (recv == address(0)) revert InvalidReceiver();
-            if (blacklist[recv][sender]) revert SenderBlacklisted();
-            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
-            _processFee(sender, recv, feeWei);
-            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
-            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+            if (_blacklistSet[recv].contains(sender))
+                revert SenderBlacklisted();
+            _deliverToReceiver(messageId, sender, recv, round);
         }
     }
 }
