@@ -231,12 +231,7 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         if (blacklist[receiver][msg.sender]) revert SenderBlacklisted();
 
         uint256 feeWei = friends[receiver][msg.sender] ? 0 : (fee[receiver] > 0 ? fee[receiver] : getDefaultFee());
-        if (feeWei > 0) {
-            token.transferFrom(msg.sender, address(this), feeWei);
-            uint256 burnAmount = feeWei / 100;
-            token.burn(burnAmount);
-            token.transfer(receiver, feeWei - burnAmount);
-        }
+        _processFee(msg.sender, receiver, feeWei);
 
         uint256 round = currentRound();
         uint256 messageId = nextMessageId++;
@@ -248,15 +243,7 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
         });
         emit MessageCreated(messageId, encrypted, extraFormat);
 
-        uint256 deliveryId = nextDeliveryId++;
-        deliveries[deliveryId] = Delivery({
-            messageId: messageId,
-            sender: msg.sender,
-            receiver: receiver,
-            blockNumber: block.number
-        });
-        receiverRoundDeliveryIds[receiver][round].push(deliveryId);
-        receiverRoundSenderDeliveryIds[receiver][round][msg.sender].push(deliveryId);
+        uint256 deliveryId = _createDelivery(messageId, msg.sender, receiver, round);
         emit DeliveryCreated(deliveryId, messageId, msg.sender, receiver, round, block.number, feeWei);
     }
 
@@ -268,5 +255,99 @@ contract LOVE20Chat is Phase, ILOVE20Chat {
     function getDeliveryById(uint256 deliveryId) external view returns (Delivery memory) {
         if (deliveryId == 0 || deliveryId >= nextDeliveryId) revert MessageNotFound();
         return deliveries[deliveryId];
+    }
+
+    function _processFee(address sender, address receiver, uint256 feeWei) internal {
+        if (feeWei == 0) return;
+        token.transferFrom(sender, address(this), feeWei);
+        uint256 burnAmount = feeWei / 100;
+        token.burn(burnAmount);
+        token.transfer(receiver, feeWei - burnAmount);
+    }
+
+    function _createDelivery(
+        uint256 messageId,
+        address sender,
+        address receiver,
+        uint256 round
+    ) internal returns (uint256 deliveryId) {
+        deliveryId = nextDeliveryId++;
+        deliveries[deliveryId] = Delivery({
+            messageId: messageId,
+            sender: sender,
+            receiver: receiver,
+            blockNumber: block.number
+        });
+        receiverRoundDeliveryIds[receiver][round].push(deliveryId);
+        receiverRoundSenderDeliveryIds[receiver][round][sender].push(deliveryId);
+    }
+
+    function sendToMany(
+        address[] calldata receivers,
+        bytes[] calldata bodies,
+        bool[] calldata encrypted,
+        uint8[] calldata extraFormat,
+        bytes[] calldata extraData
+    ) external {
+        uint256 n = receivers.length;
+        if (n == 0) revert InvalidReceiver();
+        if (n != bodies.length || n != encrypted.length || n != extraFormat.length || n != extraData.length) {
+            revert ArraysLengthMismatch();
+        }
+        uint256 round = currentRound();
+        address sender = msg.sender;
+        for (uint256 i; i < n; i++) {
+            address recv = receivers[i];
+            if (recv == address(0)) revert InvalidReceiver();
+            if (bodies[i].length + extraData[i].length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
+            if (blacklist[recv][sender]) revert SenderBlacklisted();
+            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
+            _processFee(sender, recv, feeWei);
+            uint256 messageId = nextMessageId++;
+            messages[messageId] = Message({
+                body: bodies[i],
+                encrypted: encrypted[i],
+                extraFormat: extraFormat[i],
+                extraData: extraData[i]
+            });
+            emit MessageCreated(messageId, encrypted[i], extraFormat[i]);
+            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
+            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+        }
+    }
+
+    function sendBroadcast(
+        address[] calldata receivers,
+        bytes calldata body,
+        bool encrypted,
+        uint8 extraFormat,
+        bytes calldata extraData
+    ) external {
+        uint256 n = receivers.length;
+        if (n == 0) revert InvalidReceiver();
+        if (body.length + extraData.length > LOVE20ChatConstants.MAX_MESSAGE_SIZE) revert MessageTooLarge();
+
+        address sender = msg.sender;
+        uint256 round = currentRound();
+        uint256 messageId = nextMessageId++;
+        messages[messageId] = Message({
+            body: body,
+            encrypted: encrypted,
+            extraFormat: extraFormat,
+            extraData: extraData
+        });
+        emit MessageCreated(messageId, encrypted, extraFormat);
+
+        for (uint256 i; i < n; i++) {
+            address recv = receivers[i];
+            if (recv == address(0)) revert InvalidReceiver();
+            if (blacklist[recv][sender]) revert SenderBlacklisted();
+
+            uint256 feeWei = friends[recv][sender] ? 0 : (fee[recv] > 0 ? fee[recv] : getDefaultFee());
+            _processFee(sender, recv, feeWei);
+
+            uint256 deliveryId = _createDelivery(messageId, sender, recv, round);
+            emit DeliveryCreated(deliveryId, messageId, sender, recv, round, block.number, feeWei);
+        }
     }
 }

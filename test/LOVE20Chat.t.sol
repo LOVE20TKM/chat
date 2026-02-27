@@ -230,4 +230,77 @@ contract LOVE20ChatTest is Test {
         uint256 expectedReceiver = 123 - burnAmount;
         assertEq(token.balanceOf(bob), bobBefore + expectedReceiver);
     }
+
+    // Task 6: sendToMany, sendBroadcast
+    function testSendToMany() public {
+        address[] memory receivers = new address[](2);
+        receivers[0] = bob;
+        receivers[1] = carol;
+        bytes[] memory bodies = new bytes[](2);
+        bodies[0] = "hi bob";
+        bodies[1] = "hi carol";
+        bool[] memory encrypted = new bool[](2);
+        encrypted[0] = false;
+        encrypted[1] = false;
+        uint8[] memory extraFormat = new uint8[](2);
+        extraFormat[0] = 0;
+        extraFormat[1] = 0;
+        bytes[] memory extraData = new bytes[](2);
+        extraData[0] = "";
+        extraData[1] = "";
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        vm.prank(carol);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.sendToMany(receivers, bodies, encrypted, extraFormat, extraData);
+        assertEq(chat.getMessage(1).body, "hi bob");
+        assertEq(chat.getMessage(2).body, "hi carol");
+    }
+
+    function testSendToMany_emptyReverts() public {
+        address[] memory receivers;
+        bytes[] memory bodies;
+        bool[] memory encrypted;
+        uint8[] memory extraFormat;
+        bytes[] memory extraData;
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.InvalidReceiver.selector);
+        chat.sendToMany(receivers, bodies, encrypted, extraFormat, extraData);
+    }
+
+    function testSendToMany_lengthMismatchReverts() public {
+        address[] memory receivers = new address[](1);
+        receivers[0] = bob;
+        bytes[] memory bodies = new bytes[](2);
+        bodies[0] = "a";
+        bodies[1] = "b";
+        bool[] memory encrypted = new bool[](1);
+        uint8[] memory extraFormat = new uint8[](1);
+        bytes[] memory extraData = new bytes[](1);
+        vm.prank(alice);
+        vm.expectRevert(ILOVE20ChatErrors.ArraysLengthMismatch.selector);
+        chat.sendToMany(receivers, bodies, encrypted, extraFormat, extraData);
+    }
+
+    function testSendBroadcast() public {
+        address[] memory receivers = new address[](2);
+        receivers[0] = bob;
+        receivers[1] = carol;
+        address[] memory addrs = new address[](1);
+        addrs[0] = alice;
+        vm.prank(bob);
+        chat.addFriends(addrs);
+        vm.prank(carol);
+        chat.addFriends(addrs);
+        vm.prank(alice);
+        chat.sendBroadcast(receivers, "hello all", false, 0, "");
+        assertEq(chat.getMessage(1).body, "hello all");
+        assertEq(chat.getDeliveryById(1).receiver, bob);
+        assertEq(chat.getDeliveryById(2).receiver, carol);
+        assertEq(chat.getDeliveryById(1).messageId, 1);
+        assertEq(chat.getDeliveryById(2).messageId, 1);
+    }
 }
