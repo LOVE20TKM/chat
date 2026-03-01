@@ -1,0 +1,14 @@
+# Chat Contract Configuration
+
+# LOVE20 Token Address (required)
+# This is the token used for chat fee payments
+LOVE20_TOKEN_ADDRESS=0xaCE196081461beFCCDfB392A0B535A750078b2Aa
+
+# ===== Chat Contract Parameters =====
+
+# Origin block number for phase calculation
+# Set to 0 to use deployment block as origin
+ORIGIN_BLOCKS=65467377
+
+# Number of blocks per phase
+PHASE_BLOCKS=111
